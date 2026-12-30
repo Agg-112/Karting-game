@@ -1,0 +1,7 @@
+Géométrie du Nürburgring GP-Strecke
+
+Source : TUMFTM, racetrack-database, fichier tracks/Nuerburgring.csv.
+Dépôt : https://github.com/TUMFTM/racetrack-database
+Les coordonnées originales de ligne centrale proviennent d’OpenStreetMap (https://www.openstreetmap.org), puis ont été lissées par les auteurs de la base. Les points de cette piste sont distribués sous GNU LGPL version 3 (voir LICENSE-LGPL-3.0.txt). Adaptation intégrée : axes x/y conservés, sens horaire conservé; conversion d’affichage 2D vers 3D faite par le jeu.
+
+Fichier d’origine : TUMFTM/racetrack-database/tracks/Nuerburgring.csv.

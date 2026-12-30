@@ -28,18 +28,22 @@ for (let i = 0; i < t.count; i++) {
 console.log('Dégagement mini entre portions éloignées :', minClear.toFixed(1), 'm (s =', clearAt, ')');
 console.log('Largeur piste + murs :', 2 * t.wallDist, 'm');
 
-const wallsAligned = Math.abs(t.wallDist - (t.halfWidth + t.runoff)) < 1e-9 &&
+const wallConstantsOk = Math.abs(t.wallDist - (t.halfWidth + t.runoff)) < 1e-9 &&
   t.tireRadius > 0 && t.tireHeight > 0;
 let segmentsOk = true;
 for (let i = 0; i < t.count; i++) {
   const p = t.pts[i];
   if (Math.abs(p.len2 - (p.dx * p.dx + p.dy * p.dy)) > 1e-9) segmentsOk = false;
 }
-console.log('Face interne des murs alignée sur la collision :', wallsAligned);
+console.log('Constantes largeur, herbe et murs cohérentes :', wallConstantsOk);
 console.log('Segments précalculés cohérents :', segmentsOk);
 
-const ok = minR > 8 && minClear > 2 * t.wallDist + 2 && t.length > 500 &&
-  t.length < 1400 && wallsAligned && segmentsOk;
+let signedArea = 0;
+for (let i = 0; i < t.count; i++) { const a=t.pts[i], b=t.pts[(i+1)%t.count]; signedArea += a.x*b.y-b.x*a.y; }
+console.log('Sens horaire :', signedArea < 0);
+
+const ok = minR > 8 && minClear > 2 * t.wallDist + 2 && t.length > 5000 &&
+  t.length < 5300 && wallConstantsOk && segmentsOk && signedArea < 0;
 console.log(ok ? 'CIRCUIT VALIDE' : 'CIRCUIT A CORRIGER');
 
 // Vitesse max théorique par point (adhérence 1.55 g) pour repérer les virages

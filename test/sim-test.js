@@ -125,12 +125,12 @@ function assertFinite(st, label) {
   let stuckTime = 0, recovering = 0;
   const lapTimes = [];
 
-  for (let i = 0; i < 120 * 400 && laps < 3; i++) {
+  for (let i = 0; i < 120 * 1300 && laps < 3; i++) {
     t = i * DT;
     // --- vitesse cible selon la courbure à venir ---
     let kmax = 1e-6;
     const i0 = Math.floor(st.s / tr.segment);
-    for (let o = 0; o < 60; o++) {
+    for (let o = 0; o < 300; o++) {
       const k = Math.abs(tr.pts[(i0 + o) % tr.count].curvature);
       if (k > kmax) kmax = k;
     }
@@ -180,7 +180,7 @@ function assertFinite(st, label) {
     's | au moins 1 roue dehors :', anyWheelOffTime.toFixed(1), 's | contacts mur :', wallHits);
   assertFinite(st, 'pilote auto');
   check('3 tours bouclés', laps >= 3, String(laps));
-  check('temps au tour plausible (35-120 s)', bestLap > 35 && bestLap < 120, bestLap.toFixed(1));
+  check('temps au tour plausible (120-420 s)', bestLap > 120 && bestLap < 420, bestLap.toFixed(1));
   // Robot sommaire (pas de trajectoire idéale) : on tolère jusqu'à 30 % de hors-piste.
   check('pilote auto majoritairement sur piste', offTime < 0.30 * t, offTime.toFixed(1) + ' s / ' + t.toFixed(0) + ' s');
 }

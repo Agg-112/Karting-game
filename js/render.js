@@ -1,408 +1,93 @@
-// Rendu perspective (caméra derrière le kart) : ciel, herbe, piste, murs de pneus, kart, HUD.
-// Projection exacte au sol (piste à plat) : pas de décor, juste la route et son environnement.
+// Rendu WebGL Three.js, scènes procédurales, compatible avec file:// (script classique local).
 var Render = (function () {
   'use strict';
-
-  var canvas, ctx, W, H, focal, horizon, skyGrad;
-  var CAM = { dist: 4.4, height: 2.1, follow: 3.5 };
-  var DRAW_DIST = 320, BEHIND = 80, NEAR = 0.6;
-  var cam = { x: 0, y: 0, heading: 0, s: 0, init: false, cos: 1, sin: 0 };
-
-  function init(canvasEl) {
-    canvas = canvasEl;
-    ctx = canvas.getContext('2d');
-    resize();
-    window.addEventListener('resize', resize);
+  var T, renderer, scene, camera, cameraGroup, kart, sun, wheelMeshes=[], wheelSteerGroups=[], wheelSpinGroups=[], clock=0, canvas, hud, minimap, ctxMini;
+  var trackGroup, world, onboard=false, started=false, paused=false, particles=[], smokeClock=0;
+  var camPos, lookPos, smoothHeading=0,marks=[],markIndex=0,smoke=[],smokeGeo,smokeMat;
+  function mat(color, roughness){return new T.MeshStandardMaterial({color:color, roughness:roughness===undefined?.82:roughness});}
+  function vec(p,y){return new T.Vector3(p.x,y,-p.y);}
+  function mesh(geo, material, parent, x,y,z){var m=new T.Mesh(geo,material);m.position.set(x||0,y||0,z||0);parent.add(m);return m;}
+  function init(el){
+    T=THREE;camPos=new T.Vector3();lookPos=new T.Vector3(); canvas=el; hud=document.getElementById('hud'); minimap=document.getElementById('map');ctxMini=minimap.getContext('2d');
+    try {renderer=new T.WebGLRenderer({canvas:el,antialias:true,alpha:false,powerPreference:'high-performance'});} catch(e){document.getElementById('fatal').hidden=false;throw e;}
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5)); renderer.setSize(innerWidth,innerHeight,false);
+    renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap; renderer.outputColorSpace=T.SRGBColorSpace;
+    renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+    scene=new T.Scene();scene.background=new T.Color('#a8d9ed');scene.fog=new T.Fog('#a8d9ed',170,430);
+    camera=new T.PerspectiveCamera(66,innerWidth/innerHeight,.1,700);
+    scene.add(new T.HemisphereLight(0xe6f4ff,0x556346,2.1));
+    sun=new T.DirectionalLight(0xffedcf,3.2);sun.position.set(-45,90,55);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.camera.left=-150;sun.shadow.camera.right=150;sun.shadow.camera.top=150;sun.shadow.camera.bottom=-150;sun.shadow.bias=-.00035;scene.add(sun);scene.add(sun.target);
+    window.addEventListener('resize',resize);
   }
-
-  function resize() {
-    var dpr = window.devicePixelRatio || 1;
-    W = window.innerWidth;
-    H = window.innerHeight;
-    canvas.width = W * dpr;
-    canvas.height = H * dpr;
-    canvas.style.width = W + 'px';
-    canvas.style.height = H + 'px';
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    focal = H * 0.85;
-    horizon = H * 0.40;
-    skyGrad = ctx.createLinearGradient(0, 0, 0, horizon + 40);
-    skyGrad.addColorStop(0, '#2f7fd0');
-    skyGrad.addColorStop(0.75, '#87c3ee');
-    skyGrad.addColorStop(1, '#d8eefb');
+  function resize(){if(!renderer)return;renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
+  function makeTrack(track){
+    trackGroup=new T.Group();scene.add(trackGroup);
+    var grass=mesh(new T.PlaneGeometry(2600,2600),mat('#467c3c'),trackGroup,0,-.12,0);grass.rotation.x=-Math.PI/2;grass.receiveShadow=true;
+    var asphalt=mat('#34383a'), curbA=mat('#e7e4d9'),curbR=mat('#d94a3d'),white=mat('#f2eee1');
+    var n=track.count, positions=[], indices=[], curbs=[], lines=[];
+    function strip(lo,hi,arr,step){for(var i=0;i<=n;i++){var p=track.pointAt(i*track.length/n),lx=-Math.sin(p.heading),ly=Math.cos(p.heading);arr.push(p.x+lx*lo,.025,-p.y-ly*lo,p.x+lx*hi,.025,-p.y-ly*hi);}}
+    strip(-track.halfWidth,track.halfWidth,positions);
+    for(var j=0;j<n;j++){var a=j*2,b=a+1,c=a+2,d=a+3;indices.push(a,c,b,b,c,d);}
+    var geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();var road=mesh(geo,asphalt,trackGroup);road.receiveShadow=true;
+    function band(inner,outer,offset,material){var arr=[],ids=[];for(var i=0;i<=n;i++){var p=track.pointAt(i*track.length/n),lx=-Math.sin(p.heading),ly=Math.cos(p.heading);arr.push(p.x+lx*inner,.04,-p.y-ly*inner,p.x+lx*outer,.04,-p.y-ly*outer);}for(var k=0;k<n;k++){var a=k*2;ids.push(a,a+2,a+1,a+1,a+2,a+3);}var g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(arr,3));g.setIndex(ids);g.computeVertexNormals();mesh(g,material,trackGroup);}
+    // Bords et kerbs alternés par blocs, fixes dans le repère monde.
+    // Kerbs alternés assemblés en deux seuls meshes pour limiter les draw calls.
+    function mergedBands(ranges, material){var arr=[],ids=[];ranges.forEach(function(r){var base=arr.length/3;for(var i=0;i<=n;i++){var ss=i*track.length/n,p=track.pointAt(ss),lx=-Math.sin(p.heading),ly=Math.cos(p.heading);if(ss<r[0]||ss>r[1]){arr.push(p.x,.01,-p.y,p.x,.01,-p.y);}else arr.push(p.x+lx*r[2],.045,-p.y-ly*r[2],p.x+lx*r[3],.045,-p.y-ly*r[3]);}for(var k=0;k<n;k++){var a=base+k*2;ids.push(a,a+2,a+1,a+1,a+2,a+3);}});var g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(arr,3));g.setIndex(ids);g.computeVertexNormals();mesh(g,material,trackGroup);}
+    var curbInner=track.halfWidth-.30,curbOuter=track.halfWidth,lineInner=track.halfWidth-.40,lineOuter=track.halfWidth-.30;
+    band(curbInner,curbOuter,0,curbA);band(-curbOuter,-curbInner,0,curbA);
+    var redRanges=[], paleRanges=[];for(var s=0;s<track.length;s+=8){redRanges.push([s,s+4,curbInner,curbOuter],[s+4,s+8,-curbOuter,-curbInner]);paleRanges.push([s,s+4,-curbOuter,-curbInner],[s+4,s+8,curbInner,curbOuter]);}mergedBands(redRanges,curbR);mergedBands(paleRanges,curbA);
+    band(lineInner,lineOuter,0,white);band(-lineOuter,-lineInner,0,white);
+    // Mur de pneus procédural, instancing léger.
+    var tireGeo=new T.CylinderGeometry(track.tireRadius,track.tireRadius,track.tireHeight,8);tireGeo.rotateX(Math.PI/2);var tireMats=[mat('#202326'),mat('#a83932'),mat('#e4e2d9')];
+    var count=Math.ceil(track.length/2.3);var instances=tireMats.map(m=>{var im=new T.InstancedMesh(tireGeo,m,count*2);im.castShadow=true;trackGroup.add(im);return im;});var dummy=new T.Object3D(),counts=[0,0,0];
+    for(var q=0;q<count;q++){var ss=q*track.length/count,p=track.pointAt(ss),lx=-Math.sin(p.heading),ly=Math.cos(p.heading);for(var side of [-1,1]){dummy.position.set(p.x+lx*side*(track.wallDist+track.tireRadius),track.tireHeight/2+.03,-(p.y+ly*side*(track.wallDist+track.tireRadius)));dummy.rotation.set(Math.PI/2,0,-p.heading);dummy.updateMatrix();var colorIndex=q%11===0?1:(q%11===1?2:0);instances[colorIndex].setMatrixAt(counts[colorIndex]++,dummy.matrix);}}
+    instances.forEach((im,i)=>{im.count=counts[i];im.instanceMatrix.needsUpdate=true;});
+    // ligne de départ damier en bandes au sol.
+    var start=track.pointAt(0), leftX=-Math.sin(start.heading),leftY=Math.cos(start.heading);
+    for(var c=0;c<12;c++){var a=-track.halfWidth+c*2*track.halfWidth/12,b=a+2*track.halfWidth/12;var pa=[start.x+leftX*a,.052,-start.y-leftY*a],pb=[start.x+leftX*b,.052,-start.y-leftY*b];var tangent=track.pointAt(.9);var dx=tangent.x-start.x,dz=-(tangent.y-start.y);var shape=new T.BufferGeometry();shape.setAttribute('position',new T.Float32BufferAttribute([...pa,...pb,pa[0]+dx,.052,pa[2]+dz,pb[0]+dx,.052,pb[2]+dz],3));shape.setIndex([0,2,1,1,2,3]);shape.computeVertexNormals();mesh(shape,mat(c%2?'#222426':'#faf8ed'),trackGroup);}
+    // Arbres instanciés déterministes dans le paysage — localisés selon la piste, jamais caméra.
+    var trunkG=new T.CylinderGeometry(.16,.24,2.2,7),leafG=new T.ConeGeometry(1.25,3.2,8), trunkM=mat('#664b35'),leafM=mat('#2f6339'),trunks=new T.InstancedMesh(trunkG,trunkM,track.count*2),leaves=new T.InstancedMesh(leafG,leafM,track.count*2);var ti=0;
+    for(var z=0;z<track.length;z+=13){var pp=track.pointAt(z),lx=-Math.sin(pp.heading),ly=Math.cos(pp.heading);for(var side of [-1,1]){var offset=11+((Math.floor(z/13)*17)%10);dummy.position.set(pp.x+lx*side*offset,1.1,-(pp.y+ly*side*offset));dummy.scale.setScalar(.72+((Math.floor(z)+side*7)%5)*.11);dummy.rotation.set(0,((z*13)%6),0);dummy.updateMatrix();trunks.setMatrixAt(ti,dummy.matrix);dummy.position.y+=2.4;dummy.scale.multiplyScalar(1.25);dummy.updateMatrix();leaves.setMatrixAt(ti++,dummy.matrix);}}
+    trunks.count=leaves.count=ti;trunks.castShadow=leaves.castShadow=true;trackGroup.add(trunks,leaves);
+    // Tribunes près de la ligne, géométrie statique simple.
+    for(var side of [-1,1]){var p=track.pointAt(28),lx=-Math.sin(p.heading),ly=Math.cos(p.heading),x=p.x+lx*side*13,z=-(p.y+ly*side*13);var stand=mesh(new T.BoxGeometry(19,3.3,5),mat('#65717a'),trackGroup,x,1.7,z);stand.rotation.y=-p.heading;stand.castShadow=true;for(var r=0;r<3;r++){var bench=mesh(new T.BoxGeometry(17,.18,.7),mat(['#d8aa50','#e2e0d7','#456e91'][r]),trackGroup,x,.8+r*.68,z-side*(r*.65));bench.rotation.y=-p.heading;}}
   }
-
-  function angleDiff(a, b) {
-    var d = a - b;
-    while (d > Math.PI) d -= 2 * Math.PI;
-    while (d < -Math.PI) d += 2 * Math.PI;
-    return d;
+  function makeKart(){kart=new T.Group();scene.add(kart);var red=mat('#cf3b32',.36),black=mat('#17191b'),rubber=mat('#101214'),metal=mat('#b5b8b4',.3),suit=mat('#244c74'),visor=mat('#a9d8df',.22);
+    mesh(new T.BoxGeometry(1.45,.14,.82),red,kart,-.05,.28,0).castShadow=true;
+    mesh(new T.BoxGeometry(.7,.13,1.55),mat('#262a2b'),kart,-.52,.22,0);
+    mesh(new T.BoxGeometry(.42,.33,.45),metal,kart,-.55,.46,.15);mesh(new T.CylinderGeometry(.08,.11,.34,10),metal,kart,-.52,.65,.16);
+    mesh(new T.BoxGeometry(.48,.48,.12),black,kart,.05,.48,0);mesh(new T.BoxGeometry(.38,.47,.28),suit,kart,.05,.76,0);
+    var head=mesh(new T.SphereGeometry(.22,16,12),mat('#f1f0e7'),kart,.12,1.12,0);head.scale.set(.9,1,1);
+    mesh(new T.BoxGeometry(.26,.12,.35),visor,kart,.29,1.15,0);
+    var steering=mesh(new T.TorusGeometry(.24,.025,8,20),black,kart,.48,.67,0);steering.rotation.y=Math.PI/2;steering.rotation.x=.36;
+    wheelMeshes=[];wheelSteerGroups=[];wheelSpinGroups=[];
+    var tireGeo=new T.CylinderGeometry(Physics.KART.wheelRadius,Physics.KART.wheelRadius,.18,16);tireGeo.rotateX(Math.PI/2); // l’axe natif Y devient l’axe latéral Z du kart
+    var hubGeo=new T.CylinderGeometry(Physics.KART.wheelRadius*.45,Physics.KART.wheelRadius*.45,.19,12);hubGeo.rotateX(Math.PI/2);
+    for(var axle of [{x:Physics.KART.a,half:Physics.KART.halfTrackFront},{x:-Physics.KART.b,half:Physics.KART.halfTrackRear}])for(var side of [-1,1]){var steerGroup=new T.Group();steerGroup.position.set(axle.x,Physics.KART.wheelRadius+.02,side*axle.half);kart.add(steerGroup);var spinGroup=new T.Group();steerGroup.add(spinGroup);var wh=mesh(tireGeo,rubber,spinGroup,0,0,0);wh.castShadow=true;wheelMeshes.push(wh);mesh(hubGeo,metal,spinGroup,0,0,0);wheelSteerGroups.push(steerGroup);wheelSpinGroups.push(spinGroup);}
+    mesh(new T.BoxGeometry(.12,.1,1.72),metal,kart,.72,.27,0);
+    // Pools circulaires : marques/smoke réutilisés, sans allocations pendant la course.
+    var markMat=new T.MeshBasicMaterial({color:0x17191b,transparent:true,opacity:.55,depthWrite:false,side:T.DoubleSide});
+    var markGeo=new T.CircleGeometry(.14,10);markGeo.rotateX(-Math.PI/2);marks=[];
+    for(var m=0;m<40;m++){var mark=mesh(markGeo,markMat,scene,0,-50,0);mark.visible=false;marks.push(mark);}
+    smokeMat=new T.MeshBasicMaterial({color:0xd9e0df,transparent:true,opacity:.22,depthWrite:false});
+    smokeGeo=new T.SphereGeometry(.18,7,5);smoke=[];
+    for(var z=0;z<18;z++){var puff=mesh(smokeGeo,smokeMat.clone(),scene,0,-50,0);puff.visible=false;smoke.push({mesh:puff,life:0});}
   }
-
-  // Projection d'un point monde (wx, wy) à la hauteur h (m) dans la caméra.
-  function project(wx, wy, h) {
-    var dx = wx - cam.x, dy = wy - cam.y;
-    var z = dx * cam.cos + dy * cam.sin;
-    if (z < NEAR) return null;
-    var rx = dx * cam.sin - dy * cam.cos;
-    return {
-      x: W / 2 + focal * rx / z,
-      y: horizon + focal * (CAM.height - h) / z,
-      z: z
-    };
+  function drawMap(track,st){var w=minimap.width,h=minimap.height;ctxMini.clearRect(0,0,w,h);ctxMini.fillStyle='rgba(9,22,26,.78)';ctxMini.fillRect(0,0,w,h);var pts=track.pts, minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;for(var p of pts){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y);}var scale=Math.min((w-24)/(maxX-minX),(h-24)/(maxY-minY));ctxMini.beginPath();pts.forEach((p,i)=>{var x=12+(p.x-minX)*scale,y=h-12-(p.y-minY)*scale;i?ctxMini.lineTo(x,y):ctxMini.moveTo(x,y);});ctxMini.closePath();ctxMini.strokeStyle='#bdc2a9';ctxMini.lineWidth=5;ctxMini.stroke();var x=12+(st.x-minX)*scale,y=h-12-(st.y-minY)*scale;ctxMini.fillStyle='#ff5e4d';ctxMini.beginPath();ctxMini.arc(x,y,4,0,Math.PI*2);ctxMini.fill();}
+  function updateHUD(st,timing,opts){document.getElementById('speed').textContent=String(Math.round(Math.hypot(st.u,st.v)*3.6)).padStart(3,'0');document.getElementById('rpm').style.width=Math.min(100,st.rpm/Physics.KART.maxRPM*100)+'%';document.getElementById('rpm-num').textContent=Math.round(st.rpm)+' tr/min';document.getElementById('lap').textContent=timing.lap;document.getElementById('chrono').textContent=fmt(timing.time);document.getElementById('last').textContent=fmt(timing.last);document.getElementById('best').textContent=fmt(timing.best);var invalid=document.getElementById('invalid');if(invalid)invalid.classList.toggle('show',timing.invalid);document.getElementById('offtrack').classList.toggle('show',st.offTrack);document.getElementById('paused').classList.toggle('show',opts.paused);document.getElementById('start').classList.toggle('show',!opts.started);document.getElementById('cam-label').textContent=onboard?'CAMÉRA EMBARQUÉE':'CAMÉRA POURSUITE';drawMap(opts.track,st);}
+  function fmt(t){if(!Number.isFinite(t))return'--:--.---';var m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(3);}
+  function effects(st,dt){
+    for(var i=0;i<smoke.length;i++){var p=smoke[i];if(p.life>0){p.life-=dt;if(p.life<=0)p.mesh.visible=false;else{p.mesh.material.opacity=.24*p.life/.7;p.mesh.scale.setScalar(1+(0.7-p.life)*2);p.mesh.position.y+=dt*.55;}}}
+    var K=Physics.KART;
+    var slip=Math.max(Math.abs(st.wheelSlip[2]||0),Math.abs(st.wheelSlip[3]||0));
+    if(slip>.22&&Math.hypot(st.u,st.v)>5){var back=0;for(var w=2;w<4;w++){var side=w===2?-K.halfTrackRear:K.halfTrackRear,wx=st.x-Math.cos(st.heading)*K.b-Math.sin(st.heading)*side,wy=st.y-Math.sin(st.heading)*K.b+Math.cos(st.heading)*side;var mk=marks[markIndex++%marks.length];mk.position.set(wx,.055,-wy);mk.rotation.y=-st.heading;mk.visible=true;}smokeClock+=dt;if(smokeClock>.075){smokeClock=0;var puff=smoke.find(function(q){return q.life<=0;});if(puff){puff.life=.7;puff.mesh.position.set(st.x-Math.cos(st.heading)*K.b,.18,-st.y+Math.sin(st.heading)*K.b);puff.mesh.scale.setScalar(.55);puff.mesh.material.opacity=.24;puff.mesh.visible=true;}}}
   }
-
-  function setScreen(p) {
-    if (p.z >= NEAR) {
-      p.sx = W / 2 + focal * p.x / p.z;
-      p.sy = horizon + focal * p.y / p.z;
-    }
-    return p;
+  function render(st,track,timing,dt,opts){clock+=Math.min(dt,.05);smoothHeading+=((st.heading-smoothHeading+Math.PI*3)%(Math.PI*2)-Math.PI)*Math.min(1,dt*5);kart.position.set(st.x,0,-st.y);kart.rotation.y=st.heading;for(var i=0;i<4;i++){wheelSteerGroups[i].rotation.y=i<2?st.wheelSteer[i]:0;wheelSpinGroups[i].rotation.z-=st.u*dt/Physics.KART.wheelRadius;}
+    if(onboard){camPos.set(st.x+Math.cos(st.heading)*.08,1.34,-st.y+Math.sin(st.heading)*.08);camera.position.lerp(camPos,.28);lookPos.set(st.x+Math.cos(st.heading)*18,1.18,-st.y-Math.sin(st.heading)*18);}
+    else{var behind=8.2;camPos.set(st.x-Math.cos(smoothHeading)*behind,4.1,-st.y+Math.sin(smoothHeading)*behind);camera.position.lerp(camPos,Math.min(1,dt*4));lookPos.set(st.x+Math.cos(st.heading)*3,.8,-st.y-Math.sin(st.heading)*3);}
+    sun.position.set(st.x-45,90,-st.y+55);sun.target.position.set(st.x,0,-st.y);sun.target.updateMatrixWorld();
+    camera.lookAt(lookPos);effects(st,Math.min(dt,.05));updateHUD(st,timing,opts);renderer.render(scene,camera);
   }
-
-  function updateCameraPoint(p, wx, wy, h) {
-    var dx = wx - cam.x, dy = wy - cam.y;
-    p.z = dx * cam.cos + dy * cam.sin;
-    p.x = dx * cam.sin - dy * cam.cos;
-    p.y = CAM.height - h;
-    return setScreen(p);
-  }
-
-  function cameraPoint(wx, wy, h) {
-    return updateCameraPoint({ x: 0, y: 0, z: 0, sx: 0, sy: 0 }, wx, wy, h);
-  }
-
-  function clipNear(points) {
-    var out = [];
-    for (var i = 0; i < points.length; i++) {
-      var current = points[i];
-      var previous = points[(i + points.length - 1) % points.length];
-      var currentInside = current.z >= NEAR;
-      var previousInside = previous.z >= NEAR;
-      if (currentInside !== previousInside) {
-        var t = (NEAR - previous.z) / (current.z - previous.z);
-        out.push(setScreen({
-          x: previous.x + (current.x - previous.x) * t,
-          y: previous.y + (current.y - previous.y) * t,
-          z: NEAR, sx: 0, sy: 0
-        }));
-      }
-      if (currentInside) out.push(current);
-    }
-    return out;
-  }
-
-  function fillPolygon(points, fill) {
-    if (points.length < 3) return;
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.moveTo(points[0].sx, points[0].sy);
-    for (var i = 1; i < points.length; i++) ctx.lineTo(points[i].sx, points[i].sy);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  function quad(a, b, c, d, fill) {
-    if (a.z >= NEAR && b.z >= NEAR && c.z >= NEAR && d.z >= NEAR) {
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.moveTo(a.sx, a.sy);
-      ctx.lineTo(b.sx, b.sy);
-      ctx.lineTo(c.sx, c.sy);
-      ctx.lineTo(d.sx, d.sy);
-      ctx.closePath();
-      ctx.fill();
-      return;
-    }
-    if (a.z < NEAR && b.z < NEAR && c.z < NEAR && d.z < NEAR) return;
-    fillPolygon(clipNear([a, b, c, d]), fill);
-  }
-
-  var offsets = [], offsetsWidth = -1, offsetsWall = -1;
-
-  function getOffsets(track) {
-    if (offsetsWidth !== track.halfWidth || offsetsWall !== track.wallDist) {
-      var hw = track.halfWidth;
-      var outer = Math.max(40, track.wallDist + 34);
-      offsets = [outer, hw, hw - 0.25, -hw + 0.25, -hw, -outer];
-      offsetsWidth = track.halfWidth;
-      offsetsWall = track.wallDist;
-    }
-    return offsets;
-  }
-
-  function segmentVisible(A, B) {
-    for (var i = 0; i < A.pts.length; i++) {
-      if (A.pts[i].z >= NEAR || B.pts[i].z >= NEAR) return true;
-    }
-    return false;
-  }
-
-  var sectionPool = [], sectionPoolCount = -1;
-
-  function newCameraPoint() {
-    return { x: 0, y: 0, z: 0, sx: 0, sy: 0 };
-  }
-
-  function getSectionPool(count) {
-    if (sectionPoolCount !== count) {
-      sectionPool = [];
-      for (var k = 0; k <= count; k++) {
-        var pts = [];
-        for (var o = 0; o < 6; o++) pts.push(newCameraPoint());
-        sectionPool.push({
-          s: 0, p: { x: 0, y: 0, heading: 0 }, lx: 0, ly: 0, pts: pts,
-          wlBase: newCameraPoint(), wlTop: newCameraPoint(),
-          wrBase: newCameraPoint(), wrTop: newCameraPoint()
-        });
-      }
-      sectionPoolCount = count;
-    }
-    return sectionPool;
-  }
-
-  function buildSections(track) {
-    var count = Math.floor((DRAW_DIST + BEHIND) / track.segment);
-    var sections = getSectionPool(count);
-    var startS = cam.s - BEHIND;
-    var sectionOffsets = getOffsets(track);
-    for (var k = 0; k <= count; k++) {
-      var sec = sections[k];
-      var s = startS + k * track.segment;
-      var p = track.pointAt(s, sec.p);
-      var lx = -Math.sin(p.heading), ly = Math.cos(p.heading);
-      sec.s = s;
-      sec.lx = lx;
-      sec.ly = ly;
-      for (var o = 0; o < sectionOffsets.length; o++) {
-        updateCameraPoint(sec.pts[o], p.x + lx * sectionOffsets[o], p.y + ly * sectionOffsets[o], 0);
-      }
-      var wall = track.wallDist;
-      updateCameraPoint(sec.wlBase, p.x + lx * wall, p.y + ly * wall, 0);
-      updateCameraPoint(sec.wlTop, p.x + lx * wall, p.y + ly * wall, track.tireHeight);
-      updateCameraPoint(sec.wrBase, p.x - lx * wall, p.y - ly * wall, 0);
-      updateCameraPoint(sec.wrTop, p.x - lx * wall, p.y - ly * wall, track.tireHeight);
-    }
-    return sections;
-  }
-
-  function drawStartLine(A, B, track) {
-    // Damier sur la portion qui enjambe s = 0
-    var bands = 8, hw = track.halfWidth;
-    for (var i = 0; i < bands; i++) {
-      var o1 = hw - (2 * hw) * i / bands;
-      var o2 = hw - (2 * hw) * (i + 1) / bands;
-      var a1 = cameraPoint(A.p.x + A.lx * o1, A.p.y + A.ly * o1, 0);
-      var a2 = cameraPoint(A.p.x + A.lx * o2, A.p.y + A.ly * o2, 0);
-      var b1 = cameraPoint(B.p.x + B.lx * o1, B.p.y + B.ly * o1, 0);
-      var b2 = cameraPoint(B.p.x + B.lx * o2, B.p.y + B.ly * o2, 0);
-      quad(a1, a2, b2, b1, i % 2 === 0 ? '#f2f2f2' : '#202024');
-    }
-  }
-
-  function tireColor(index) {
-    return index % 7 === 3 ? '#b03030' : (index % 7 === 5 ? '#e8e8e8' : '#26262a');
-  }
-
-  function drawTireWall(sec, side, track, index) {
-    var off = side * (track.wallDist + track.tireRadius);
-    var wx = sec.p.x + sec.lx * off, wy = sec.p.y + sec.ly * off;
-    var base = project(wx, wy, 0);
-    if (!base) return;
-    var topY = horizon + focal * (CAM.height - track.tireHeight) / base.z;
-    var w = focal * (2 * track.tireRadius) / base.z;
-    if (w < 0.6 || w > W) return;
-    ctx.fillStyle = tireColor(index);
-    var x = base.x - w / 2, y = topY, h = base.y - topY;
-    if (ctx.roundRect) {
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, Math.min(w / 3, 4));
-      ctx.fill();
-    } else {
-      ctx.fillRect(x, y, w, h);
-    }
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fillRect(x, base.y - Math.max(1, h * 0.12), w, Math.max(1, h * 0.12));
-  }
-
-  function drawTireWallSegment(A, B, side, index) {
-    var aBase = side > 0 ? A.wlBase : A.wrBase;
-    var aTop = side > 0 ? A.wlTop : A.wrTop;
-    var bBase = side > 0 ? B.wlBase : B.wrBase;
-    var bTop = side > 0 ? B.wlTop : B.wrTop;
-    quad(aBase, bBase, bTop, aTop, tireColor(index));
-  }
-
-  function drawWorld(st, track) {
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, W, horizon + 2);
-    ctx.fillStyle = '#3d9a4e';
-    ctx.fillRect(0, horizon, W, H - horizon);
-
-    var sections = buildSections(track);
-    var L = track.length;
-    for (var k = sections.length - 2; k >= 0; k--) {
-      var B = sections[k + 1], A = sections[k];
-      if (!segmentVisible(A, B)) continue;
-      var shade = Math.floor(((A.s % L) + L) % L / 8) % 2 === 0 ? '#3d9a4e' : '#44a556';
-      quad(A.pts[0], A.pts[5], B.pts[5], B.pts[0], shade);       // herbe
-      quad(A.pts[1], A.pts[4], B.pts[4], B.pts[1], '#45454a');   // asphalte
-      quad(A.pts[1], A.pts[2], B.pts[2], B.pts[1], '#e8e8e8');   // ligne gauche
-      quad(A.pts[3], A.pts[4], B.pts[4], B.pts[3], '#e8e8e8');   // ligne droite
-
-      var sA = ((A.s % L) + L) % L, sB = ((B.s % L) + L) % L;
-      if (sA > sB) drawStartLine(A, B, track);
-
-      drawTireWallSegment(A, B, 1, k);
-      drawTireWallSegment(A, B, -1, k + 3);
-      if (k % 2 === 0) {
-        drawTireWall(A, 1, track, k);
-        drawTireWall(A, -1, track, k + 3);
-      }
-    }
-  }
-
-  function drawKart(st) {
-    var pos = project(st.x, st.y, 0);
-    if (!pos) return;
-    var scale = focal / pos.z;
-    var rel = Math.max(-0.9, Math.min(0.9, angleDiff(st.heading, cam.heading)));
-    ctx.save();
-    ctx.translate(pos.x, pos.y);
-    ctx.rotate(-rel);
-    ctx.scale(scale, scale);
-
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 0.78, 0.20, 0, 0, 2 * Math.PI);
-    ctx.fill();
-
-    ctx.fillStyle = '#1a1a1e';
-    ctx.fillRect(-0.70, -0.32, 0.28, 0.32); // roue arrière gauche
-    ctx.fillRect(0.42, -0.32, 0.28, 0.32);  // roue arrière droite
-    ctx.fillStyle = '#2e2e32';
-    ctx.fillRect(-0.42, -0.18, 0.84, 0.10); // plateau
-    ctx.fillStyle = '#9a9aa0';
-    ctx.fillRect(-0.74, -0.26, 1.48, 0.06); // pare-chocs arrière
-    ctx.fillStyle = '#7a7a80';
-    ctx.fillRect(0.10, -0.44, 0.30, 0.22);  // moteur
-    ctx.fillStyle = '#55555a';
-    ctx.fillRect(0.14, -0.52, 0.22, 0.10);  // culasse
-    ctx.fillStyle = '#17171a';
-    ctx.fillRect(-0.24, -0.74, 0.48, 0.52); // baquet
-    ctx.fillStyle = '#c0392b';
-    ctx.fillRect(-0.27, -0.98, 0.54, 0.36); // combinaison pilote
-    ctx.strokeStyle = '#c0392b';
-    ctx.lineWidth = 0.09;
-    ctx.beginPath();
-    ctx.moveTo(-0.24, -0.92); ctx.lineTo(-0.16, -0.72);
-    ctx.moveTo(0.24, -0.92); ctx.lineTo(0.16, -0.72);
-    ctx.stroke();
-    ctx.fillStyle = '#20202a';
-    ctx.fillRect(-0.20, -0.76, 0.40, 0.05); // volant
-    ctx.fillStyle = '#f2f2f2';
-    ctx.beginPath();
-    ctx.arc(0, -1.10, 0.155, 0, 2 * Math.PI); // casque
-    ctx.fill();
-    ctx.fillStyle = '#2f6fb2';
-    ctx.beginPath();
-    ctx.arc(0, -1.10, 0.155, Math.PI * 0.15, Math.PI * 0.85);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function formatTime(t) {
-    if (!Number.isFinite(t)) return '--:--.---';
-    var m = Math.floor(t / 60);
-    var s = t - m * 60;
-    return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3);
-  }
-
-  function drawHUD(st, timing, opts) {
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = 'rgba(10,20,30,0.55)';
-    ctx.fillRect(16, 16, 250, 104);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '600 13px system-ui, sans-serif';
-    ctx.fillText('TOUR ' + timing.lap, 28, 26);
-    ctx.font = '700 30px ui-monospace, monospace';
-    ctx.fillText(formatTime(timing.time), 28, 44);
-    ctx.font = '500 13px ui-monospace, monospace';
-    ctx.fillStyle = '#cfe3f5';
-    ctx.fillText('Dernier  ' + formatTime(timing.last), 28, 82);
-    ctx.fillText('Record   ' + formatTime(timing.best), 28, 100);
-    if (timing.invalid) {
-      ctx.fillStyle = '#ffb0a0';
-      ctx.font = '600 12px system-ui, sans-serif';
-      ctx.fillText('Tour invalide', 150, 26);
-    }
-
-    var kmh = Math.round(Math.hypot(st.u, st.v) * 3.6);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 46px ui-monospace, monospace';
-    ctx.fillText(String(kmh), W - 24, H - 108);
-    ctx.font = '600 14px system-ui, sans-serif';
-    ctx.fillStyle = '#cfe3f5';
-    ctx.fillText('km/h', W - 24, H - 56);
-
-    var barW = 190, barH = 10, bx = W - 24 - barW, by = H - 34;
-    ctx.fillStyle = 'rgba(10,20,30,0.55)';
-    ctx.fillRect(bx, by, barW, barH);
-    var rpmFrac = Math.min(1, st.rpm / Physics.KART.maxRPM);
-    ctx.fillStyle = rpmFrac > 0.92 ? '#e74c3c' : (rpmFrac > 0.75 ? '#f1c40f' : '#2ecc71');
-    ctx.fillRect(bx, by, barW * rpmFrac, barH);
-    ctx.textAlign = 'left';
-
-    if (st.offTrack) {
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffcf5c';
-      ctx.font = '700 22px system-ui, sans-serif';
-      ctx.fillText('HORS PISTE', W / 2, 26);
-      ctx.textAlign = 'left';
-    }
-
-    if (opts.hintAlpha > 0) {
-      ctx.globalAlpha = opts.hintAlpha;
-      ctx.fillStyle = 'rgba(10,20,30,0.55)';
-      ctx.fillRect(16, H - 52, 560, 34);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '500 14px system-ui, sans-serif';
-      ctx.fillText('← → direction   Q accélérer   A freiner   Z reculer (à l’arrêt)   R réinitialiser   M son   P pause', 28, H - 42);
-      ctx.globalAlpha = 1;
-    }
-
-    if (opts.paused) {
-      ctx.fillStyle = 'rgba(5,15,25,0.45)';
-      ctx.fillRect(0, 0, W, H);
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '700 40px system-ui, sans-serif';
-      ctx.fillText('PAUSE', W / 2, H / 2 - 20);
-      ctx.font = '500 16px system-ui, sans-serif';
-      ctx.fillText('Appuie sur P pour repartir', W / 2, H / 2 + 30);
-      ctx.textAlign = 'left';
-    }
-  }
-
-  function render(st, track, timing, dtReal, opts) {
-    if (!cam.init) {
-      cam.heading = st.heading;
-      cam.init = true;
-    }
-    if (!opts.paused) {
-      cam.heading += angleDiff(st.heading, cam.heading) * Math.min(1, dtReal * CAM.follow);
-    }
-    cam.cos = Math.cos(cam.heading);
-    cam.sin = Math.sin(cam.heading);
-    cam.x = st.x - cam.cos * CAM.dist;
-    cam.y = st.y - cam.sin * CAM.dist;
-    cam.s = track.nearest(cam.x, cam.y, st.hint).s;
-
-    drawWorld(st, track);
-    drawKart(st);
-    drawHUD(st, timing, opts);
-  }
-
-  return { init: init, render: render };
+  function setPaused(v){paused=v;var el=document.getElementById('paused');if(el)el.classList.toggle('show',v);}
+  return {init:init,build:makeTrack,makeKart:makeKart,render:render,setPaused:setPaused,toggleCamera:function(){onboard=!onboard;}};
 })();
