@@ -74,9 +74,20 @@ Ces coefficients sont des **estimations jouables pour un kart de loisir**, pas d
 - Force motrice et freinage réparties entre les roues selon leurs charges.
 - Résistance au roulement proportionnelle à la charge de chaque roue.
 - Aide clavier : braquage maximal réduit avec la vitesse pour rester proche de la limite d’adhérence.
+- Frein moteur léger de **5 N·m** dès le lâcher de Q, soit environ **174 N** de retenue totale à l’arrière dans les conditions nominales. Il est inactif tant que Q reste enfoncé et modulé à très basse vitesse.
 
 Mesures de la suite de tests : 0–60 km/h en 6,75 s, vitesse maximale 117,1 km/h,
 freinage maximal 12,9 m/s² et adhérence latérale maximale 1,45 g lors des tests à plein braquage.
+
+### Lâcher d’accélérateur et transfert avant
+
+Le ralentissement naturel au lâcher, auquel s’ajoute le frein moteur, transfère une partie de la charge vers l’avant. Les tests comparatifs avec et sans frein moteur mesurent :
+
+- **+50,1 N** sur le train avant dès les deux premiers pas de simulation ;
+- **+47,8 N** après 0,5 s en ligne droite et **+48,1 N** dans le cas de virage testé ;
+- **0,406 m/s** de perte de vitesse supplémentaire après 0,5 s.
+
+Ce transfert peut aider le train avant à diriger si ses pneus ont encore de l’adhérence disponible. **Il ne garantit pas un virage plus serré** : lorsque les pneus sont saturés, ou selon la vitesse et le braquage, le rayon peut peu changer ou augmenter. Aucune assistance artificielle de direction n’a été ajoutée.
 
 ### Limites restantes
 

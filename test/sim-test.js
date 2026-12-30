@@ -298,5 +298,72 @@ function assertFinite(st, label) {
   check('adhérence bornée même en tête-à-queue', globalMaxG < 1.70, globalMaxG.toFixed(2) + ' g');
 }
 
+// --- 9. Frein moteur léger au lâcher : mesures A/B avec et sans ---
+{
+  const defaultEngineBrake = K.engineBrake;
+  function measureLift(engineBrake, steer) {
+    const previous = K.engineBrake;
+    try {
+      K.engineBrake = engineBrake;
+      const tr = straightTrack(true);
+      const st = Physics.createState(tr, 0, 0);
+      st.u = 20;
+      st.rpm = 9000;
+      for (let i = 0; i < 120; i++) {
+        Physics.step(st, { throttle: 1, brake: 0, reverse: 0, steer }, DT, tr);
+      }
+      const preFront = st.wheelLoads[0] + st.wheelLoads[1];
+      const preRadius = Math.abs(st.r) > 1e-6 ? Math.abs(st.u / st.r) : Infinity;
+      const preAx = st.axPrev;
+      const preU = st.u;
+      Physics.step(st, { throttle: 0, brake: 0, reverse: 0, steer }, DT, tr);
+      const firstAx = st.axPrev;
+      Physics.step(st, { throttle: 0, brake: 0, reverse: 0, steer }, DT, tr);
+      const firstFront = st.wheelLoads[0] + st.wheelLoads[1];
+      for (let i = 2; i < 60; i++) {
+        Physics.step(st, { throttle: 0, brake: 0, reverse: 0, steer }, DT, tr);
+      }
+      return {
+        st, preFront, preRadius, preAx, preU, firstFront, firstAx,
+        postFront: st.wheelLoads[0] + st.wheelLoads[1],
+        postRadius: Math.abs(st.r) > 1e-6 ? Math.abs(st.u / st.r) : Infinity,
+        postU: st.u
+      };
+    } finally {
+      K.engineBrake = previous;
+    }
+  }
+
+  const off = measureLift(0, 0);
+  const on = measureLift(defaultEngineBrake, 0);
+  check('frein moteur de loisir conservé à 5 N·m', defaultEngineBrake === 5,
+    defaultEngineBrake.toFixed(1) + ' N·m');
+  check('aucun frein moteur pendant l’accélération',
+    Math.abs(on.preAx - off.preAx) < 1e-9 && Math.abs(on.preU - off.preU) < 1e-9);
+  check('frein moteur actif dès le premier pas au lâcher', on.firstAx < off.firstAx,
+    (on.firstAx - off.firstAx).toFixed(3) + ' m/s²');
+  check('charge avant supplémentaire dès le lâcher', on.firstFront > off.firstFront + 20,
+    '+' + (on.firstFront - off.firstFront).toFixed(1) + ' N');
+  check('charge avant supplémentaire après 0,5 s', on.postFront > off.postFront + 30,
+    '+' + (on.postFront - off.postFront).toFixed(1) + ' N');
+  const extraDecel = off.postU - on.postU;
+  check('ralentissement supplémentaire léger et borné', extraDecel > 0.05 && extraDecel < 2,
+    extraDecel.toFixed(3) + ' m/s après 0,5 s');
+  assertFinite(on.st, 'lâcher en ligne droite');
+
+  const cornerOff = measureLift(0, 0.5);
+  const cornerOn = measureLift(defaultEngineBrake, 0.5);
+  check('transfert avant supplémentaire au lâcher en virage',
+    cornerOn.postFront > cornerOff.postFront + 30,
+    '+' + (cornerOn.postFront - cornerOff.postFront).toFixed(1) + ' N');
+  assertFinite(cornerOn.st, 'lâcher en virage');
+  console.log('  virage sans frein moteur : charge avant', cornerOff.postFront.toFixed(1),
+    'N | rayon', cornerOff.preRadius.toFixed(1), '->', cornerOff.postRadius.toFixed(1), 'm');
+  console.log('  virage avec frein moteur : charge avant', cornerOn.postFront.toFixed(1),
+    'N | rayon', cornerOn.preRadius.toFixed(1), '->', cornerOn.postRadius.toFixed(1), 'm');
+  console.log('  Les rayons sont mesurés à titre descriptif : aucune réduction n’est garantie.');
+  check('paramètre de frein moteur restauré après les mesures A/B', K.engineBrake === defaultEngineBrake);
+}
+
 console.log(failures === 0 ? '\nTOUS LES TESTS PASSENT' : '\n' + failures + ' ÉCHEC(S)');
 process.exit(failures === 0 ? 0 : 1);

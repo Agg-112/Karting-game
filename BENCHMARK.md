@@ -65,6 +65,22 @@ Avec une vitesse latérale de 5 m/s à 20 m/s longitudinaux :
 
 Les coefficients sont des estimations pour un kart de loisir, pas des résultats CFD.
 
+## Frein moteur au lâcher — mesures A/B
+
+Le réglage conservé est le frein moteur immédiat de **5 N·m**. Les mesures comparent deux simulations identiques, avec `engineBrake = 0` puis avec la valeur par défaut de `5 N·m`, à 20 m/s initiaux.
+
+| Mesure | Résultat avec le frein moteur de 5 N·m |
+|---|---:|
+| Charge avant supplémentaire après deux pas à 120 Hz | **+50,1 N** |
+| Charge avant supplémentaire après 0,5 s en ligne droite | **+47,8 N** |
+| Charge avant supplémentaire après 0,5 s dans le virage testé | **+48,1 N** |
+| Perte de vitesse supplémentaire après 0,5 s en ligne droite | **0,406 m/s** |
+| Accélération longitudinale supplémentaire au premier pas | **−0,827 m/s²** |
+
+Dans le cas de virage testé, le rayon passe d’environ **71,2 m à 68,1 m sans frein moteur**, contre **71,2 m à 68,0 m avec**. Le lâcher naturel et le ralentissement produisent donc l’essentiel du changement dans cet exemple. Ces mesures ne démontrent pas une réduction générale du rayon : le résultat dépend de la vitesse, du braquage et de l’adhérence restante des pneus.
+
+Une version progressive à 8 N·m a été écartée après les essais : elle dégradait le comportement du pilote automatique sans amélioration démontrée du rayon. Le réglage de 5 N·m reste une estimation jouable, pas une mesure d’un kart réel.
+
 ## Endurance et validité
 
 - 6 tours accomplis par le robot pendant les 600 secondes simulées.
