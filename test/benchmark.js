@@ -22,7 +22,7 @@ function summary(values) {
 
 function makeBot(track, st) {
   let stuckTime = 0, recovering = 0, prevS = st.s;
-  const data = { laps: 0, offTime: 0, wallHits: 0, maxSpeed: 0 };
+  const data = { laps: 0, offTime: 0, anyWheelOffTime: 0, wallHits: 0, maxSpeed: 0 };
   function command(dt) {
     let kmax = 1e-6;
     const i0 = Math.floor(st.s / track.segment);
@@ -33,8 +33,10 @@ function makeBot(track, st) {
     const vt = Math.min(33, Math.sqrt(1.5 * 9.81 * 0.7 / kmax));
     let throttle = st.u < vt ? 1 : 0;
     let brake = st.u > vt + 0.5 ? Math.min(1, (st.u - vt) / 3) : 0;
-    if (Math.abs(st.u) < 1 && recovering === 0) stuckTime += dt; else stuckTime = 0;
-    if (stuckTime > 2) { recovering = 1.2; stuckTime = 0; }
+    const planarSpeed = Math.hypot(st.u, st.v);
+    if ((st.wall || planarSpeed < 1) && recovering === 0) stuckTime += dt;
+    else stuckTime = Math.max(0, stuckTime - dt * 0.5);
+    if (stuckTime > 1.2) { recovering = 1.5; stuckTime = 0; }
     if (recovering > 0) { recovering -= dt; throttle = 0; brake = 0; }
     const reverse = recovering > 0 ? 1 : 0;
     const Ld = Math.min(18, Math.max(5, 4 + 0.6 * st.u));
@@ -43,12 +45,13 @@ function makeBot(track, st) {
     const cosH = Math.cos(st.heading), sinH = Math.sin(st.heading);
     const localLeft = -dx * sinH + dy * cosH;
     const delta = Math.atan2(2 * (K.a + K.b) * localLeft, Ld * Ld);
-    let steer = Math.max(-1, Math.min(1, delta * 2.5));
+    let steer = Math.max(-1, Math.min(1, delta * 4.5));
     if (recovering > 0) steer = -steer;
     return { throttle, brake, reverse, steer };
   }
   function afterStep(dt) {
-    if (st.offTrack) data.offTime += dt;
+    if (st.allWheelsOff) data.offTime += dt;
+    if (st.offTrack) data.anyWheelOffTime += dt;
     if (st.wall) data.wallHits++;
     data.maxSpeed = Math.max(data.maxSpeed, Math.hypot(st.u, st.v) * 3.6);
     if (prevS > track.length * 0.75 && st.s < track.length * 0.25) data.laps++;
@@ -125,6 +128,7 @@ console.log(JSON.stringify({
   physicsMsPer60fpsFrame: physics.avg * 2,
   laps: bot.data.laps,
   offTrackSeconds: bot.data.offTime,
+  anyWheelOffTrackSeconds: bot.data.anyWheelOffTime,
   wallHits: bot.data.wallHits,
   maxSpeedKmh: bot.data.maxSpeed,
   maxAbsLateralM: maxLateral,

@@ -121,7 +121,7 @@ function assertFinite(st, label) {
   const st = Physics.createState(tr, 4, 0);
   const mu = 1.5, g = 9.81;
   let laps = 0, prevS = st.s, lapStart = 0, t = 0, bestLap = Infinity, lastLap = null;
-  let offTime = 0, wallHits = 0, maxSpeed = 0;
+  let offTime = 0, anyWheelOffTime = 0, wallHits = 0, maxSpeed = 0;
   let stuckTime = 0, recovering = 0;
   const lapTimes = [];
 
@@ -139,8 +139,10 @@ function assertFinite(st, label) {
     let brake = st.u > vt + 0.5 ? Math.min(1, (st.u - vt) / 3) : 0;
 
     // --- récupération si coincé : marche arrière puis reprise ---
-    if (Math.abs(st.u) < 1 && recovering === 0) stuckTime += DT; else stuckTime = 0;
-    if (stuckTime > 2) { recovering = 1.2; stuckTime = 0; }
+    const planarSpeed = Math.hypot(st.u, st.v);
+    if ((st.wall || planarSpeed < 1) && recovering === 0) stuckTime += DT;
+    else stuckTime = Math.max(0, stuckTime - DT * 0.5);
+    if (stuckTime > 1.2) { recovering = 1.5; stuckTime = 0; }
     if (recovering > 0) {
       recovering -= DT;
       throttle = 0; brake = 0;
@@ -154,11 +156,12 @@ function assertFinite(st, label) {
     const cosH = Math.cos(st.heading), sinH = Math.sin(st.heading);
     const localLeft = -dx * sinH + dy * cosH;
     const delta = Math.atan2(2 * (K.a + K.b) * localLeft, Ld * Ld);
-    let steer = Math.max(-1, Math.min(1, delta * 2.5));
+    let steer = Math.max(-1, Math.min(1, delta * 4.5));
     if (recovering > 0) steer = -steer;
 
     Physics.step(st, { throttle, brake, steer, reverse }, DT, tr);
-    if (st.offTrack) offTime += DT;
+    if (st.allWheelsOff) offTime += DT;
+    if (st.offTrack) anyWheelOffTime += DT;
     if (st.wall) wallHits++;
     maxSpeed = Math.max(maxSpeed, Math.hypot(st.u, st.v) * 3.6);
 
@@ -173,8 +176,8 @@ function assertFinite(st, label) {
     if (i % 120 === 0 && !Number.isFinite(st.x + st.y + st.u + st.v + st.r)) break;
   }
   console.log('  tours bouclés :', laps, '| temps :', lapTimes.join(', '),
-    '| vmax :', maxSpeed.toFixed(0), 'km/h | hors piste :', offTime.toFixed(1),
-    's | contacts mur :', wallHits);
+    '| vmax :', maxSpeed.toFixed(0), 'km/h | 4 roues dehors :', offTime.toFixed(1),
+    's | au moins 1 roue dehors :', anyWheelOffTime.toFixed(1), 's | contacts mur :', wallHits);
   assertFinite(st, 'pilote auto');
   check('3 tours bouclés', laps >= 3, String(laps));
   check('temps au tour plausible (35-120 s)', bestLap > 35 && bestLap < 120, bestLap.toFixed(1));
@@ -215,33 +218,80 @@ function assertFinite(st, label) {
   check('Z ignoré pendant un glissement latéral', !st4.reverseActive);
 }
 
-// --- 8. Charges et adhérence pendant les tête-à-queue ---
+// --- 8. Quatre pneus, transferts de charge et aéro ---
 {
-  let maxSumError = 0, minLoad = Infinity;
-  for (const ax of [-200, -50, -10, 0, 10, 50, 200]) {
-    const loads = Physics.axleLoads(ax);
-    maxSumError = Math.max(maxSumError, Math.abs(loads.front + loads.rear - K.mass * 9.81));
-    minLoad = Math.min(minLoad, loads.front, loads.rear);
-  }
-  check('somme des charges égale au poids', maxSumError < 1e-6, maxSumError.toExponential(2));
-  check('charge minimale par essieu respectée', minLoad >= K.minAxleLoad - 1e-6, minLoad.toFixed(1));
+  const weight = K.mass * 9.81;
+  const sum = loads => loads.reduce((a, b) => a + b, 0);
+  const staticLoads = Physics.wheelLoads(0, 0, 0, 0);
+  check('charge totale statique égale au poids', Math.abs(sum(staticLoads) - weight) < 1e-6);
+  check('balance statique gauche/droite', Math.abs((staticLoads[0] + staticLoads[2]) - (staticLoads[1] + staticLoads[3])) < 1e-6);
+  check('balance statique arrière plus chargée', staticLoads[2] + staticLoads[3] > staticLoads[0] + staticLoads[1]);
+
+  const accelerating = Physics.wheelLoads(5, 0, 0, 0);
+  check('transfert vers l’arrière à l’accélération', accelerating[2] + accelerating[3] > staticLoads[2] + staticLoads[3]);
+  check('délestage de l’avant à l’accélération', accelerating[0] + accelerating[1] < staticLoads[0] + staticLoads[1]);
+  const braking = Physics.wheelLoads(-5, 0, 0, 0);
+  check('transfert vers l’avant au freinage', braking[0] + braking[1] > staticLoads[0] + staticLoads[1]);
+
+  const leftTurn = Physics.wheelLoads(0, 5, 0, 0);
+  check('transfert vers la droite dans un virage à gauche',
+    leftTurn[1] > staticLoads[1] && leftTurn[3] > staticLoads[3] &&
+    leftTurn[0] < staticLoads[0] && leftTurn[2] < staticLoads[2]);
+  const rightTurn = Physics.wheelLoads(0, -5, 0, 0);
+  check('transfert symétrique dans un virage à droite',
+    rightTurn[0] > staticLoads[0] && rightTurn[2] > staticLoads[2] &&
+    rightTurn[1] < staticLoads[1] && rightTurn[3] < staticLoads[3]);
+
+  const extreme = Physics.wheelLoads(0, 100, 0, 0);
+  check('charge totale conservée au délestage extrême', Math.abs(sum(extreme) - weight) < 1e-6);
+  check('aucune charge négative', Math.min(...extreme) >= K.minWheelLoad - 1e-6, Math.min(...extreme).toFixed(1));
+  check('roue intérieure délestée à la charge minimale', extreme.some(load => Math.abs(load - K.minWheelLoad) < 1e-6));
+
+  const nominal = weight / 4;
+  const nominalCapacity = Physics.tireCapacity(nominal, K.muRear);
+  check('sensibilité des pneus à une charge double',
+    Physics.tireCapacity(2 * nominal, K.muRear) < 2 * nominalCapacity &&
+    Physics.tireCapacity(2 * nominal, K.muRear) > nominalCapacity);
+  check('sensibilité des pneus à une demi-charge',
+    Physics.tireCapacity(nominal / 2, K.muRear) > nominalCapacity / 2);
+
+  const aero = Physics.aeroForces(30, 0);
+  check('traînée aéro opposée à la vitesse', aero.fx < 0, aero.fx.toFixed(1));
+  check('appui aéro positif à vitesse élevée', aero.downforce > 0, aero.downforce.toFixed(1) + ' N');
+  const aeroLoads = Physics.wheelLoads(0, 0, 0, aero.downforce);
+  check('appui aéro ajouté aux quatre charges', Math.abs(sum(aeroLoads) - weight - aero.downforce) < 1e-6);
+  check('appui aéro augmentant la capacité des pneus', aeroLoads.every((load, index) =>
+    Physics.tireCapacity(load, K.muRear) > Physics.tireCapacity(staticLoads[index], K.muRear)));
+  const sideAero = Physics.aeroForces(20, 5);
+  check('force aéro latérale opposée à la dérive', sideAero.fy < 0);
+  check('moment aéro stabilisateur', sideAero.yaw > 0, sideAero.yaw.toFixed(2));
+
+  check('Ackermann : roue avant intérieure plus braquée',
+    Physics.ackermann(0.2, true) > Physics.ackermann(0.2, false));
+
+  const tr = straightTrack(false);
+  const st = Physics.createState(tr, 0, tr.halfWidth - 0.1);
+  Physics.step(st, { throttle: 0, brake: 0, reverse: 0, steer: 0 }, DT, tr);
+  check('surfaces indépendantes pour chaque roue',
+    st.wheelOff.some(Boolean) && st.wheelOff.some(off => !off), st.wheelOff.join(','));
+  check('alerte précoce sans quatre roues dehors', st.offTrack && !st.allWheelsOff);
 
   let globalMaxG = 0;
   for (const speed of [5, 10, 15, 20, 25, 30]) {
-    const tr = straightTrack(true);
-    const st = Physics.createState(tr, 0, 0);
-    st.u = speed;
-    st.rpm = 8000;
+    const open = straightTrack(true);
+    const state = Physics.createState(open, 0, 0);
+    state.u = speed;
+    state.rpm = 8000;
     let maxG = 0;
     for (let i = 0; i < 120 * 4; i++) {
-      const oldU = st.u, oldV = st.v, oldR = st.r;
-      Physics.step(st, { throttle: 0.3, brake: 0, reverse: 0, steer: 1 }, DT, tr);
-      const ay = (st.v - oldV) / DT + oldU * oldR;
+      const oldU = state.u, oldV = state.v, oldR = state.r;
+      Physics.step(state, { throttle: 0.3, brake: 0, reverse: 0, steer: 1 }, DT, open);
+      const ay = (state.v - oldV) / DT + oldU * oldR;
       if (i > 240 && oldU > 1 && Math.hypot(oldU, oldV) > 1) {
         maxG = Math.max(maxG, Math.abs(ay) / 9.81);
       }
     }
-    assertFinite(st, 'tête-à-queue ' + speed + ' m/s');
+    assertFinite(state, 'tête-à-queue ' + speed + ' m/s');
     globalMaxG = Math.max(globalMaxG, maxG);
     console.log('  plein braquage à', speed, 'm/s :', maxG.toFixed(2), 'g');
   }

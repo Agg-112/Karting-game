@@ -66,7 +66,7 @@ var Game = (function () {
     lastThrottle = cmd.throttle;
     if (timing.started) {
       timing.time += dt;
-      if (st.offTrack) timing.invalid = true;
+      if (st.allWheelsOff) timing.invalid = true;
     }
 
     if (prevS > track.length * 0.75 && st.s < track.length * 0.25) {

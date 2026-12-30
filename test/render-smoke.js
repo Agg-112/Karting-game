@@ -56,8 +56,10 @@ const timing = { lap: 1, time: 12.345, last: 68.2, best: 66.1, invalid: false, s
 
 let stuckTime = 0, recovering = 0;
 function botCommand(dt) {
-  if (Math.abs(st.u) < 1 && recovering === 0) stuckTime += dt; else stuckTime = 0;
-  if (stuckTime > 2) { recovering = 1.2; stuckTime = 0; }
+  const planarSpeed = Math.hypot(st.u, st.v);
+  if ((st.wall || planarSpeed < 1) && recovering === 0) stuckTime += dt;
+  else stuckTime = Math.max(0, stuckTime - dt * 0.5);
+  if (stuckTime > 1.2) { recovering = 1.5; stuckTime = 0; }
   if (recovering > 0) {
     recovering -= dt;
     return { throttle: 0, brake: 0, reverse: 1, steer: 0 };
@@ -79,7 +81,7 @@ function botCommand(dt) {
     throttle: st.u < vt ? 1 : 0,
     brake: st.u > vt + 0.5 ? Math.min(1, (st.u - vt) / 3) : 0,
     reverse: 0,
-    steer: Math.max(-1, Math.min(1, delta * 2.5))
+    steer: Math.max(-1, Math.min(1, delta * 4.5))
   };
 }
 

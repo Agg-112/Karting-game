@@ -78,12 +78,13 @@ function loadScript(sandbox, name) {
       raf(time);
     }
   }
-  function placeAt(s) {
+  function placeAt(s, lateral = 0) {
     const p = captured.track.pointAt(s);
+    const lx = -Math.sin(p.heading), ly = Math.cos(p.heading);
     Object.assign(captured.st, {
-      x: p.x, y: p.y, heading: p.heading,
-      u: 0, v: 0, r: 0, steer: 0, axPrev: 0,
-      s, lateral: 0, offTrack: false,
+      x: p.x + lx * lateral, y: p.y + ly * lateral, heading: p.heading,
+      u: 0, v: 0, r: 0, steer: 0, axPrev: 0, ayPrev: 0, aeroFyPrev: 0,
+      s, lateral, offTrack: false, allWheelsOff: false,
       hint: Math.floor(s / captured.track.segment) % captured.track.count
     });
   }
@@ -135,6 +136,18 @@ function loadScript(sandbox, name) {
   assert(captured.timing.last > 30 && captured.timing.last < 30.02);
   assert.strictEqual(captured.timing.best, best);
   console.log('OK tour invalide exclu du record');
+
+  captured.timing.invalid = false;
+  placeAt(100, track.halfWidth + 0.1);
+  frames(1);
+  assert.strictEqual(captured.st.offTrack, true);
+  assert.strictEqual(captured.st.allWheelsOff, false);
+  assert.strictEqual(captured.timing.invalid, false);
+  placeAt(100, track.halfWidth + 1.0);
+  frames(1);
+  assert.strictEqual(captured.st.allWheelsOff, true);
+  assert.strictEqual(captured.timing.invalid, true);
+  console.log('OK alerte dès une roue dehors, invalidation seulement avec les quatre');
 
   callbacks.onPause();
   const pausedTime = captured.timing.time;
