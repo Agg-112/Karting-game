@@ -1,0 +1,252 @@
+// Tests de la physique du kart : ligne droite virtuelle + pilote automatique sur le circuit.
+const Physics = require('../js/physics.js');
+const Track = require('../js/track.js');
+
+const DT = 1 / 120;
+const K = Physics.KART;
+
+// Ligne droite infinie selon +x : lateral = y, s = x. Sans murs si open = true.
+function straightTrack(open) {
+  return {
+    length: 1e9, count: 5e8, halfWidth: open ? 1e6 : 4, wallDist: open ? 1e9 : 6, segment: 2,
+    pointAt: (s) => ({ x: s, y: 0, heading: 0 }),
+    nearest: (x, y) => ({ index: Math.floor(x / 2), s: x, lateral: y, heading: 0 })
+  };
+}
+
+let failures = 0;
+function check(name, cond, detail) {
+  console.log((cond ? 'OK  ' : 'ECHEC ') + name + (detail ? ' — ' + detail : ''));
+  if (!cond) failures++;
+}
+function assertFinite(st, label) {
+  const vals = [st.x, st.y, st.heading, st.u, st.v, st.r, st.rpm];
+  check('finie ' + label, vals.every(Number.isFinite), vals.join(','));
+}
+
+// --- 1. Accélération pleine charge ---
+{
+  const tr = straightTrack(true);
+  const st = Physics.createState(tr, 0, 0);
+  let t60 = null, t100 = null, top = 0;
+  for (let i = 0; i < 120 * 40; i++) {
+    Physics.step(st, { throttle: 1, brake: 0, steer: 0 }, DT, tr);
+    const kmh = st.u * 3.6;
+    if (t60 === null && kmh >= 60) t60 = i * DT;
+    if (t100 === null && kmh >= 100) t100 = i * DT;
+    top = Math.max(top, kmh);
+  }
+  assertFinite(st, 'accélération');
+  console.log('  0-60 km/h :', t60 && t60.toFixed(2), 's | 0-100 :', t100 && t100.toFixed(2),
+    's | vmax :', top.toFixed(1), 'km/h | régime final :', st.rpm.toFixed(0), 'tr/min');
+  check('0-60 km/h réaliste (2-8 s)', t60 > 2 && t60 < 8, t60 && t60.toFixed(2));
+  check('vmax réaliste (95-140 km/h)', top > 95 && top < 140, top.toFixed(1));
+  check('ne dépasse pas le rupteur', st.rpm <= 12500 * 1.02 + 1, st.rpm.toFixed(0));
+}
+
+// --- 2. Freinage d'urgence depuis 30 m/s ---
+{
+  const tr = straightTrack(true);
+  const st = Physics.createState(tr, 0, 0);
+  st.u = 30; st.rpm = 30 / (2 * Math.PI * 0.14) * 60 * 5.4;
+  let maxDecel = 0, prevU = st.u, x0 = st.x;
+  for (let i = 0; i < 120 * 10 && st.u > 0.2; i++) {
+    Physics.step(st, { throttle: 0, brake: 1, steer: 0 }, DT, tr);
+    maxDecel = Math.max(maxDecel, (prevU - st.u) / DT);
+    prevU = st.u;
+  }
+  const stopDist = st.x - x0;
+  assertFinite(st, 'freinage');
+  console.log('  décélération max :', maxDecel.toFixed(1), 'm/s² | distance 30->0 :', stopDist.toFixed(1), 'm');
+  check('freinage réaliste (7-14 m/s²)', maxDecel > 7 && maxDecel < 14, maxDecel.toFixed(1));
+  check('s arrête bien', st.u < 0.5, st.u.toFixed(2));
+}
+
+// --- 3. Virage en zone dégagée : adhérence latérale plafonnée par mu ---
+{
+  const tr = straightTrack(true);
+  const st = Physics.createState(tr, 0, 0);
+  st.u = 15; st.rpm = 8000;
+  let maxLatG = 0;
+  for (let i = 0; i < 120 * 5; i++) {
+    const oldU = st.u, oldV = st.v, oldR = st.r;
+    Physics.step(st, { throttle: 0.35, brake: 0, steer: 0.15 }, DT, tr);
+    const ay = (st.v - oldV) / DT + oldU * oldR;
+    if (i > 120 && oldU > 1 && Math.hypot(oldU, oldV) > 1) {
+      maxLatG = Math.max(maxLatG, Math.abs(ay) / 9.81);
+    }
+  }
+  assertFinite(st, 'virage');
+  console.log('  latéral max :', maxLatG.toFixed(2), 'g | lacet :', st.r.toFixed(2),
+    'rad/s | vitesse :', (st.u * 3.6).toFixed(0), 'km/h');
+  check('adhérence latérale <= 1.65 g', maxLatG < 1.65, maxLatG.toFixed(2));
+  check('le kart tourne (lacet non nul)', Math.abs(st.r) > 0.05, st.r.toFixed(2));
+}
+
+// --- 4. Herbe : décélération plus forte que sur piste ---
+{
+  const tr = straightTrack(false);
+  const st = Physics.createState(tr, 0, 5); // hors piste (halfWidth = 4)
+  st.u = 25; st.rpm = 10000;
+  for (let i = 0; i < 120; i++) Physics.step(st, { throttle: 0, brake: 0, steer: 0 }, DT, tr);
+  const decelGrass = 25 - st.u;
+  const st2 = Physics.createState(tr, 0, 0);
+  st2.u = 25; st2.rpm = 10000;
+  for (let i = 0; i < 120; i++) Physics.step(st2, { throttle: 0, brake: 0, steer: 0 }, DT, tr);
+  const decelRoad = 25 - st2.u;
+  console.log('  perte en 1 s : herbe', decelGrass.toFixed(2), 'm/s | piste', decelRoad.toFixed(2), 'm/s');
+  check('herbe ralentit nettement plus', decelGrass > decelRoad + 0.8,
+    decelGrass.toFixed(2) + ' vs ' + decelRoad.toFixed(2));
+}
+
+// --- 5. Collision mur : vitesse absorbée, position bornée ---
+{
+  const tr = straightTrack(false);
+  const st = Physics.createState(tr, 0, 0);
+  st.u = 20; st.rpm = 10000;
+  let hit = false;
+  for (let i = 0; i < 120 * 4; i++) {
+    Physics.step(st, { throttle: 0.5, brake: 0, steer: 1 }, DT, tr);
+    if (st.wall) hit = true;
+  }
+  assertFinite(st, 'mur');
+  check('contact mur détecté', hit);
+  check('position bornée par le mur', Math.abs(st.lateral) <= tr.wallDist + 0.01, st.lateral.toFixed(2));
+  check('vitesse réduite après impact', st.u < 20, st.u.toFixed(1));
+}
+
+// --- 6. Pilote automatique (poursuite pure) : doit boucler le circuit ---
+{
+  const tr = Track.build();
+  const st = Physics.createState(tr, 4, 0);
+  const mu = 1.5, g = 9.81;
+  let laps = 0, prevS = st.s, lapStart = 0, t = 0, bestLap = Infinity, lastLap = null;
+  let offTime = 0, wallHits = 0, maxSpeed = 0;
+  let stuckTime = 0, recovering = 0;
+  const lapTimes = [];
+
+  for (let i = 0; i < 120 * 400 && laps < 3; i++) {
+    t = i * DT;
+    // --- vitesse cible selon la courbure à venir ---
+    let kmax = 1e-6;
+    const i0 = Math.floor(st.s / tr.segment);
+    for (let o = 0; o < 60; o++) {
+      const k = Math.abs(tr.pts[(i0 + o) % tr.count].curvature);
+      if (k > kmax) kmax = k;
+    }
+    const vt = Math.min(33, Math.sqrt(mu * g * 0.7 / kmax));
+    let throttle = st.u < vt ? 1 : 0;
+    let brake = st.u > vt + 0.5 ? Math.min(1, (st.u - vt) / 3) : 0;
+
+    // --- récupération si coincé : marche arrière puis reprise ---
+    if (Math.abs(st.u) < 1 && recovering === 0) stuckTime += DT; else stuckTime = 0;
+    if (stuckTime > 2) { recovering = 1.2; stuckTime = 0; }
+    if (recovering > 0) {
+      recovering -= DT;
+      throttle = 0; brake = 0;
+    }
+    const reverse = recovering > 0 ? 1 : 0;
+
+    // --- direction : poursuite pure vers un point devant ---
+    const Ld = Math.min(18, Math.max(5, 4 + 0.6 * st.u));
+    const target = tr.pointAt(st.s + Ld);
+    const dx = target.x - st.x, dy = target.y - st.y;
+    const cosH = Math.cos(st.heading), sinH = Math.sin(st.heading);
+    const localLeft = -dx * sinH + dy * cosH;
+    const delta = Math.atan2(2 * (K.a + K.b) * localLeft, Ld * Ld);
+    let steer = Math.max(-1, Math.min(1, delta * 2.5));
+    if (recovering > 0) steer = -steer;
+
+    Physics.step(st, { throttle, brake, steer, reverse }, DT, tr);
+    if (st.offTrack) offTime += DT;
+    if (st.wall) wallHits++;
+    maxSpeed = Math.max(maxSpeed, Math.hypot(st.u, st.v) * 3.6);
+
+    if (prevS > tr.length * 0.75 && st.s < tr.length * 0.25) {
+      laps++;
+      lastLap = t - lapStart;
+      lapTimes.push(lastLap.toFixed(1));
+      bestLap = Math.min(bestLap, lastLap);
+      lapStart = t;
+    }
+    prevS = st.s;
+    if (i % 120 === 0 && !Number.isFinite(st.x + st.y + st.u + st.v + st.r)) break;
+  }
+  console.log('  tours bouclés :', laps, '| temps :', lapTimes.join(', '),
+    '| vmax :', maxSpeed.toFixed(0), 'km/h | hors piste :', offTime.toFixed(1),
+    's | contacts mur :', wallHits);
+  assertFinite(st, 'pilote auto');
+  check('3 tours bouclés', laps >= 3, String(laps));
+  check('temps au tour plausible (35-120 s)', bestLap > 35 && bestLap < 120, bestLap.toFixed(1));
+  // Robot sommaire (pas de trajectoire idéale) : on tolère jusqu'à 30 % de hors-piste.
+  check('pilote auto majoritairement sur piste', offTime < 0.30 * t, offTime.toFixed(1) + ' s / ' + t.toFixed(0) + ' s');
+}
+
+// --- 7. Marche arrière (Z) : uniquement à l'arrêt ---
+{
+  const tr = straightTrack(false);
+  const st = Physics.createState(tr, 0, 5.9); // contre le mur, immobile
+  st.heading = Math.PI / 2; // nez contre le mur (vers +y)
+  let minU = 0;
+  for (let i = 0; i < 120 * 3; i++) {
+    Physics.step(st, { throttle: 0, brake: 0, steer: 0, reverse: 1 }, DT, tr);
+    minU = Math.min(minU, st.u);
+  }
+  console.log('  vitesse de recul max :', (-minU * 3.6).toFixed(1), 'km/h | lateral final :', st.lateral.toFixed(2));
+  check('le kart recule à l arrêt avec Z', minU < -1, minU.toFixed(2));
+  check('recul limité en vitesse', minU > -K.maxReverse - 0.5, minU.toFixed(2));
+
+  const st2 = Physics.createState(tr, 0, 0);
+  st2.u = 10; // en mouvement
+  for (let i = 0; i < 120; i++) {
+    Physics.step(st2, { throttle: 0, brake: 0, steer: 0, reverse: 1 }, DT, tr);
+  }
+  check('Z ignoré quand le kart roule', st2.u > 5 && !st2.reverseActive, st2.u.toFixed(2));
+
+  const st3 = Physics.createState(tr, 0, 0); // immobile, frein A seul : ne recule pas
+  for (let i = 0; i < 120; i++) {
+    Physics.step(st3, { throttle: 0, brake: 1, steer: 0, reverse: 0 }, DT, tr);
+  }
+  check('A à l arrêt ne fait pas reculer', Math.abs(st3.u) < 0.1, st3.u.toFixed(2));
+
+  const st4 = Physics.createState(tr, 0, 0);
+  st4.v = 5; // glissement latéral : le véhicule n’est pas immobile
+  Physics.step(st4, { throttle: 0, brake: 0, steer: 0, reverse: 1 }, DT, tr);
+  check('Z ignoré pendant un glissement latéral', !st4.reverseActive);
+}
+
+// --- 8. Charges et adhérence pendant les tête-à-queue ---
+{
+  let maxSumError = 0, minLoad = Infinity;
+  for (const ax of [-200, -50, -10, 0, 10, 50, 200]) {
+    const loads = Physics.axleLoads(ax);
+    maxSumError = Math.max(maxSumError, Math.abs(loads.front + loads.rear - K.mass * 9.81));
+    minLoad = Math.min(minLoad, loads.front, loads.rear);
+  }
+  check('somme des charges égale au poids', maxSumError < 1e-6, maxSumError.toExponential(2));
+  check('charge minimale par essieu respectée', minLoad >= K.minAxleLoad - 1e-6, minLoad.toFixed(1));
+
+  let globalMaxG = 0;
+  for (const speed of [5, 10, 15, 20, 25, 30]) {
+    const tr = straightTrack(true);
+    const st = Physics.createState(tr, 0, 0);
+    st.u = speed;
+    st.rpm = 8000;
+    let maxG = 0;
+    for (let i = 0; i < 120 * 4; i++) {
+      const oldU = st.u, oldV = st.v, oldR = st.r;
+      Physics.step(st, { throttle: 0.3, brake: 0, reverse: 0, steer: 1 }, DT, tr);
+      const ay = (st.v - oldV) / DT + oldU * oldR;
+      if (i > 240 && oldU > 1 && Math.hypot(oldU, oldV) > 1) {
+        maxG = Math.max(maxG, Math.abs(ay) / 9.81);
+      }
+    }
+    assertFinite(st, 'tête-à-queue ' + speed + ' m/s');
+    globalMaxG = Math.max(globalMaxG, maxG);
+    console.log('  plein braquage à', speed, 'm/s :', maxG.toFixed(2), 'g');
+  }
+  check('adhérence bornée même en tête-à-queue', globalMaxG < 1.70, globalMaxG.toFixed(2) + ' g');
+}
+
+console.log(failures === 0 ? '\nTOUS LES TESTS PASSENT' : '\n' + failures + ' ÉCHEC(S)');
+process.exit(failures === 0 ? 0 : 1);
