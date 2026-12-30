@@ -1,109 +1,19 @@
-// Boucle de jeu : physique à pas fixe 120 Hz, rendu à chaque frame, chrono au tour.
-var Game = (function () {
-  'use strict';
-
-  var DT = 1 / 120;
-  var track, st, timing, paused = false;
-  var acc = 0, lastT = null, elapsed = 0;
-  var steerCmd = 0, prevS = 0, lastThrottle = 0;
-  var BEST_KEY = 'valclair-best-lap';
-
-  function loadBest() {
-    try {
-      var v = window.localStorage.getItem(BEST_KEY);
-      var value = v ? parseFloat(v) : NaN;
-      return Number.isFinite(value) && value > 0 ? value : null;
-    } catch (e) { return null; }
-  }
-
-  function saveBest(t) {
-    try { window.localStorage.setItem(BEST_KEY, String(t)); } catch (e) {}
-  }
-
-  function resetKart() {
-    st = Physics.createState(track, st.s, 0);
-    prevS = st.s;
-    steerCmd = 0;
-    timing.invalid = timing.started; // réinitialisation = tour non valide
-  }
-
-  function init() {
-    track = Track.build();
-    st = Physics.createState(track, track.length - 8, 0);
-    prevS = st.s;
-    timing = { lap: 1, time: 0, last: null, best: loadBest(), invalid: false, started: false };
-
-    Render.init(document.getElementById('game'));
-    Input.init({
-      onFirstInput: function () { Sound.ensure(); },
-      onReset: resetKart,
-      onMute: function () { Sound.toggleMute(); },
-      onPause: function () {
-        paused = !paused;
-        Sound.setPaused(paused);
-      }
-    });
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) {
-        paused = true;
-        Sound.setPaused(true);
-      }
-    });
-    requestAnimationFrame(frame);
-  }
-
-  function update(dt) {
-    var cmd = Input.state();
-    steerCmd += (cmd.steer - steerCmd) * Math.min(1, dt * 6);
-    Physics.step(st, {
-      throttle: cmd.throttle,
-      brake: cmd.brake,
-      reverse: cmd.reverse,
-      steer: steerCmd
-    }, dt, track);
-
-    elapsed += dt;
-    lastThrottle = cmd.throttle;
-    if (timing.started) {
-      timing.time += dt;
-      if (st.allWheelsOff) timing.invalid = true;
-    }
-
-    if (prevS > track.length * 0.75 && st.s < track.length * 0.25) {
-      if (!timing.started) {
-        timing.started = true;
-        timing.lap = 1;
-      } else {
-        timing.last = timing.time;
-        if (!timing.invalid && (timing.best === null || timing.time < timing.best)) {
-          timing.best = timing.time;
-          saveBest(timing.best);
-        }
-        timing.lap++;
-      }
-      timing.time = 0;
-      timing.invalid = false;
-    }
-    prevS = st.s;
-  }
-
-  function frame(t) {
-    requestAnimationFrame(frame);
-    var dtReal = lastT === null ? 0 : Math.min((t - lastT) / 1000, 0.1);
-    lastT = t;
-    if (!paused) {
-      acc += dtReal;
-      while (acc >= DT) {
-        update(DT);
-        acc -= DT;
-      }
-      Sound.update(st.rpm, lastThrottle, Math.hypot(st.u, st.v));
-    }
-    var hintAlpha = Math.max(0, Math.min(1, (15 - elapsed) / 3));
-    Render.render(st, track, timing, dtReal, { paused: paused, hintAlpha: hintAlpha });
-  }
-
-  return { init: init };
-})();
-
-window.addEventListener('DOMContentLoaded', Game.init);
+// Boucle fixe, rendu interpolé, validation ordonnée des secteurs et chronométrage interpolé.
+var Game=(function(){'use strict';var DT=1/120,track,st,previous,timing,paused=false,started=false,acc=0,lastT=null,elapsed=0,steerCmd=0,lastThrottle=0,wasKey=false,rafPending=false;
+var BEST_KEY='nuerburgring-gp-best-lap-v3';var GATES=64,gate=0,progress=0,gateStartS=0,prevS=0;
+function loadBest(){try{var v=parseFloat(localStorage.getItem(BEST_KEY));return Number.isFinite(v)&&v>0?v:null;}catch(e){return null;}}
+function saveBest(t){try{localStorage.setItem(BEST_KEY,String(t));}catch(e){}}
+function copyState(a,b){Object.keys(a).forEach(function(k){if(Array.isArray(a[k]))a[k]=b[k].slice();else if(typeof a[k]==='number')a[k]=b[k];});}
+function resetKart(){st=Physics.createState(track,st.s,0);copyState(previous,st);steerCmd=0;if(timing.started)timing.invalid=true;gate=GATES-1;progress=st.s;gateStartS=progress;prevS=st.s;}
+function schedule(){if(!rafPending){rafPending=true;requestAnimationFrame(frame);}}
+function init(){track=Track.build();st=Physics.createState(track,track.length-8,0);previous=Physics.createState(track,track.length-8,0);timing={lap:1,time:0,last:null,best:loadBest(),invalid:false,started:false};gate=Math.floor(st.s/track.length*GATES);progress=st.s;prevS=st.s;Render.init(document.getElementById('game'));Render.build(track);Render.makeKart();Input.init({onFirstInput:function(){Sound.ensure();if(!started)started=true;},onReset:resetKart,onMute:function(){Sound.toggleMute();},onCamera:function(){Render.toggleCamera();},onPause:function(){paused=!paused;Sound.setPaused(paused);Render.setPaused(paused);if(!paused){lastT=null;schedule();}}});document.addEventListener('visibilitychange',function(){if(document.hidden){paused=true;Sound.setPaused(true);Render.setPaused(true);}});schedule();}
+function forwardDelta(oldS,newS){var d=newS-oldS;if(d < -track.length/2)d+=track.length;if(d > track.length/2)d-=track.length;return d;}
+function update(){var cmd=Input.state();steerCmd+=(cmd.steer-steerCmd)*Math.min(1,DT*6);copyState(previous,st);Physics.step(st,{throttle:cmd.throttle,brake:cmd.brake,reverse:cmd.reverse,steer:steerCmd},DT,track);lastThrottle=cmd.throttle;elapsed+=DT;var d=forwardDelta(prevS,st.s),oldProgress=progress;progress+=d;if(timing.started){timing.time+=DT;if(st.allWheelsOff)timing.invalid=true;}
+// Checkpoints métriques séquentiels : progression signée, sens avant et tour complet avant tout record.
+var expected=(gate+1)%GATES,lapBase=Math.floor(oldProgress/track.length)*track.length,threshold=lapBase+(expected/GATES)*track.length;if(expected===0&&threshold<=oldProgress+1e-9)threshold+=track.length;var crossed=d>0&&progress>=threshold&&oldProgress<threshold;
+if(crossed){gate=expected;if(gate===0){var fraction=threshold-oldProgress,alpha=d>1e-8?Math.max(0,Math.min(1,fraction/d)):1;var timeAtCross=DT*alpha;if(!timing.started){timing.started=true;timing.time=DT-timeAtCross;timing.lap=1;}else if(progress-gateStartS>=track.length*.95){var lapTime=timing.time-DT+timeAtCross;timing.last=lapTime;if(!timing.invalid&&(timing.best===null||lapTime<timing.best)){timing.best=lapTime;saveBest(lapTime);}timing.lap++;timing.time=DT-timeAtCross;timing.invalid=false;}gateStartS=progress;}}
+prevS=st.s;
+}
+function interpolated(alpha){var out={};Object.keys(st).forEach(function(k){var a=previous[k],b=st[k];if(typeof b==='number'&&Number.isFinite(b)){if(k==='heading'){var d=((b-a+Math.PI*3)%(Math.PI*2))-Math.PI;out[k]=a+d*alpha;}else out[k]=a+(b-a)*alpha;}else if(Array.isArray(b))out[k]=b.slice();else out[k]=b;});return out;}
+function frame(t){rafPending=false;if(paused){lastT=t;return;}schedule();var real=lastT===null?0:Math.min((t-lastT)/1000,.1);lastT=t;acc+=real;while(acc>=DT){update();acc-=DT;}var vis=interpolated(acc/DT);Sound.update(st.rpm,lastThrottle,Math.hypot(st.u,st.v));Render.render(vis,track,timing,real,{paused:false,started:started,track:track});}
+return{init:init};})();window.addEventListener('DOMContentLoaded',Game.init);

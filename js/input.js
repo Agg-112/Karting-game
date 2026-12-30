@@ -11,8 +11,10 @@ var Input = (function () {
     return e.key.length === 1 ? e.key.toLowerCase() : e.key;
   }
 
+  function clearKeys() { keys = {}; }
+
   function onKeyDown(e) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) { clearKeys(); return; }
     var k = norm(e);
     if (k.indexOf('Arrow') === 0 || k === ' ') e.preventDefault();
     if (e.repeat) return;
@@ -20,6 +22,7 @@ var Input = (function () {
     if (callbacks.onFirstInput) callbacks.onFirstInput();
     if (k === 'r' && callbacks.onReset) callbacks.onReset();
     if (k === 'm' && callbacks.onMute) callbacks.onMute();
+    if (k === 'c' && callbacks.onCamera) callbacks.onCamera();
     if ((k === 'p' || k === 'Escape') && callbacks.onPause) callbacks.onPause();
   }
 

@@ -1,108 +1,69 @@
-# Benchmark — Kart Trainer quatre roues
+# Validation et benchmark — Kart Trainer
 
-Mesures effectuées le 30 décembre 2026 avec Node 22.24.0 dans le sandbox Linux.
-Le profil visé est un MacBook Air M4 avec 16 Go de RAM, mais **aucun benchmark n’a été exécuté sur ce Mac**.
-Le rendu utilise un canvas factice instrumenté : le JavaScript et les dessins sont mesurés, pas la rasterisation réelle du navigateur.
+## Périmètre
 
-## Protocole
+Les mesures ont été exécutées avec Node.js 22.24.0 dans le sandbox Linux. Le jeu utilise Three.js/WebGL, mais **aucun GPU, navigateur graphique, FPS ou rasterisation réelle n’a été mesuré**. Les tests de rendu utilisent la scène Three.js réelle avec un renderer WebGL factice.
 
-- 3 exécutions séquentielles, sans autre tâche en parallèle ; médiane rapportée.
-- Physique : 72 000 pas, soit 600 secondes simulées à 120 Hz.
-- Quatre positions de roue projetées sur la piste à chaque pas pour déterminer leur surface.
-- Rendu : 7 200 images à 60 fps, en 1440 × 900 CSS avec `devicePixelRatio = 2`.
-- Endurance complémentaire : 600 images avec tête-à-queue forcés.
+## Résultats physiques — médiane de trois exécutions
 
-## Résultats médians — version quatre roues
+Protocole : `node test/benchmark.js`, 72 000 pas à 120 Hz, soit 600 secondes simulées sur la piste entière.
 
-| Mesure | Résultat |
-|---|---:|
-| Physique, moyenne | **0,004213 ms/pas** |
-| Physique, 95e percentile | **0,006510 ms/pas** |
-| Physique, 99e percentile | **0,008214 ms/pas** |
-| Physique par image à 60 fps | **0,008425 ms** |
-| Part d’un cœur pour la physique | **0,0506 %** |
-| Rendu JavaScript, moyenne | **0,9940 ms/image** |
-| Rendu JavaScript, 95e percentile | **1,3425 ms/image** |
-| Rendu JavaScript, 99e percentile | **2,2047 ms/image** |
-| Rendu JavaScript, maximum médian | **7,4531 ms/image** |
-| Tête-à-queue, rendu moyen | **1,1265 ms/image** |
-| Projections | **2 174/image** |
-| Quadrilatères tentés | **934/image** |
-| Segments continus de murs | **311/image** |
-| Remplissages Canvas | **979/image** |
-| Remplissage approximatif | **10,57 Mpixels/image**, surdessin ×2,04 |
-| Buffer Canvas, un buffer | **19,8 Mio** |
-| Heap Node après GC | **6,39 Mio**, indicatif |
+- Temps moyen : **0,003210 ms/pas**.
+- 95e percentile : **0,005691 ms/pas** ; 99e percentile : **0,007371 ms/pas**.
+- Coût par image à 60 fps : **0,006420 ms**, soit environ **0,0385 % d’un cœur** pour la physique.
+- Bot de résistance : 1 tour franchi, vitesse maximale 65,9 km/h, 24,4 s avec les quatre roues dehors, 51,4 s avec au moins une roue dehors et 49 pas de contact mural.
+- Toutes les valeurs sont finies dans les trois exécutions ; le déplacement latéral reste borné à 8 m.
 
-Les maximums de rendu sur les trois runs étaient 5,17 ms, 11,70 ms et 7,45 ms. Ces pics isolés incluent le canvas factice et le ramasse-miettes de Node ; ils ne représentent pas des FPS mesurés sur Mac.
+Ces mesures ne comprennent pas le rendu WebGL et ne garantissent pas les FPS sur un MacBook Air M4.
 
-La moyenne physique + rendu JavaScript représente environ **1,00 ms sur les 16,67 ms** d’une image à 60 fps, hors rasterisation, audio, composition du navigateur et système.
+## Bots et validation du chronométrage
 
-## Coût du passage aux quatre roues
+Le bot rapide de `sim-test.js` franchise trois fois la ligne en 374,5 s, 371,9 s et 372,3 s. Ce test de résistance ne valide pas les checkpoints du jeu.
 
-| Mesure | Version précédente | Version quatre roues |
-|---|---:|---:|
-| Physique moyenne | 0,000975 ms/pas | 0,004213 ms/pas |
-| Physique 99e percentile | 0,002258 ms/pas | 0,008214 ms/pas |
-| Physique par image à 60 fps | 0,00195 ms | 0,008425 ms |
-| Rendu moyen | 1,0075 ms/image | 0,9940 ms/image |
-| Rendu 95e percentile | 1,3411 ms/image | 1,3425 ms/image |
+Dans la vraie boucle `game.js`, ce même bot rapide termine deux tours en **372,76 s et 372,22 s**, mais **les deux sont invalidés** : 26,32 s avec les quatre roues dehors, 56,27 s avec au moins une roue dehors et 52 pas de contact mural. Aucun record n’est enregistré.
 
-Le surcoût de la physique vient des quatre pneus, des transferts par coin et des quatre recherches de surface. Il reste très inférieur au budget image. Les graphismes n’ont pas été modifiés.
+`test/game-bot-test.js` utilise un bot plus prudent dans la vraie boucle de jeu. Il réussit un tour **valide de 482,95 s**, avec les 64 checkpoints dans l’ordre, un record persisté, aucune roue hors piste et aucun contact mural. Sa vitesse maximale est de 45,84 km/h. Ce bot valide le chronométrage, pas la performance d’un pilote.
 
-## Aérodynamique mesurée dans les tests
+## A/B de l’inertie de lacet
 
-À 30 m/s en ligne droite :
+À piste et bot identiques, le réglage de Claude `Iz = 125` donne deux tours de 372,8/372,2 s, 26,3 s à quatre roues dehors et 52 contacts. L’ancien réglage `Iz = 260` donne 383,3/384,0 s, 35,2 s à quatre roues dehors et 57 contacts. Les deux configurations produisent néanmoins des tours invalidés. L’A/B favorise 125 dans ce protocole, sans constituer une mesure d’un kart réel.
 
-- traînée : **303,2 N** ;
-- appui positif : **55,1 N**, ajouté aux quatre charges ;
-- capacité des pneus augmentée par cet appui, avec leur sensibilité non linéaire à la charge.
+## Revue de la seconde version et assistance haute vitesse
 
-Avec une vitesse latérale de 5 m/s à 20 m/s longitudinaux :
+La seconde version corrigait l’ordre avant/arrière des groupes de roues et ajoutait un contrôle de projection dans la caméra. Ces deux apports ont été conservés, le second étant adapté aux dimensions de `Physics.KART` et aux matrices monde réelles.
 
-- force latérale aéro opposée à la dérive ;
-- moment de lacet stabilisateur mesuré : **8,68 N·m**.
+Elle ajoutait aussi une assistance automatique non désactivable entre 70 et 90 km/h : jusqu’à −55 % sur la limite de braquage, −40 % sur la vitesse de braquage et amortissement de lacet porté de 10 à 24. À 30 m/s et plein braquage, le test fourni faisait passer l’accélération latérale maximale de **1,55 g à 0,82 g**. Son scénario synthétique mesurait un lacet réduit de 0,52 à 0,25 rad/s et un déplacement latéral de 5,8 à 2,3 m.
 
-Les coefficients sont des estimations pour un kart de loisir, pas des résultats CFD.
+Cette réduction artificielle de la réponse n’est pas une validation de réalisme pour un kart de loisir. Elle est néanmoins **conservée à la demande explicite de l’utilisateur**, afin de rendre le clavier contrôlable à haute vitesse. L’interface et le README l’annoncent maintenant clairement comme une aide de jouabilité, non désactivable pour l’instant. Les bots de piste, qui restent sous 70 km/h, produisent exactement les mêmes résultats avec ou sans cette assistance.
 
-## Frein moteur au lâcher — mesures A/B
+## Défauts trouvés puis corrigés localement
 
-Le réglage conservé est le frein moteur immédiat de **5 N·m**. Les mesures comparent deux simulations identiques, avec `engineBrake = 0` puis avec la valeur par défaut de `5 N·m`, à 20 m/s initiaux.
+- Double gestion de la pause empêchant la reprise et risque de double boucle `requestAnimationFrame`.
+- Voile de pause jamais affiché.
+- Braquage visuel appliqué aux roues arrière au lieu des avant.
+- Rayon, empattement et voies des roues visuelles différents de `Physics.KART`.
+- Face interne des murs placée visuellement à 5,57 m au lieu de la collision à 8 m.
+- Bandes de bord à 4,12 m et ligne de départ à 4 m au lieu de la demi-largeur physique de 5,8 m.
+- Soleil et cible d’ombre fixes à l’origine sur un circuit de 5,1 km.
+- Textes d’interface trompeurs sur le chronométrage, les aides et la température des pneus.
 
-| Mesure | Résultat avec le frein moteur de 5 N·m |
-|---|---:|
-| Charge avant supplémentaire après deux pas à 120 Hz | **+50,1 N** |
-| Charge avant supplémentaire après 0,5 s en ligne droite | **+47,8 N** |
-| Charge avant supplémentaire après 0,5 s dans le virage testé | **+48,1 N** |
-| Perte de vitesse supplémentaire après 0,5 s en ligne droite | **0,406 m/s** |
-| Accélération longitudinale supplémentaire au premier pas | **−0,827 m/s²** |
-
-Dans le cas de virage testé, le rayon passe d’environ **71,2 m à 68,1 m sans frein moteur**, contre **71,2 m à 68,0 m avec**. Le lâcher naturel et le ralentissement produisent donc l’essentiel du changement dans cet exemple. Ces mesures ne démontrent pas une réduction générale du rayon : le résultat dépend de la vitesse, du braquage et de l’adhérence restante des pneus.
-
-Une version progressive à 8 N·m a été écartée après les essais : elle dégradait le comportement du pilote automatique sans amélioration démontrée du rayon. Le réglage de 5 N·m reste une estimation jouable, pas une mesure d’un kart réel.
-
-## Endurance et validité
-
-- 6 tours accomplis par le robot pendant les 600 secondes simulées.
-- Aucune valeur non finie dans les trois runs, y compris pendant les tête-à-queue forcés.
-- Position toujours bornée par les murs à 6 m.
-- Charge totale des quatre roues conservée pendant les transferts et délestages extrêmes.
-- Adhérence latérale maximale mesurée à plein braquage : **1,45 g**.
-- Transferts avant/arrière et gauche/droite vérifiés dans les deux sens.
-- Roue intérieure délestée à la charge minimale de 20 N sans charge négative.
-- Surfaces asphalte/herbe vérifiées indépendamment pour chaque roue.
-- Alerte dès une roue dehors ; invalidation du tour seulement avec les quatre roues dehors.
-
-Le robot reste sommaire et passe environ 42 % des 600 secondes avec les quatre roues dehors. Ce chiffre mesure les limites du pilote automatique, pas une validation de la physique ou des sensations d’un pilote réel.
+Les régressions sont couvertes par `browser-pause-test.js`, `render-geometry-test.js` et `game-bot-test.js`.
 
 ## Reproduire
 
 ```bash
-node --expose-gc test/benchmark.js
+node test/track-test.js
+node test/wheel-axis-test.js
+node test/game-test.js
+node test/control-assist-test.js
+node test/browser-pause-test.js
+node test/render-smoke.js
+node test/render-geometry-test.js
+node test/game-bot-test.js
+node test/sim-test.js
+node test/benchmark.js
 ```
 
-Exécuter cette commande trois fois séquentiellement et prendre la médiane de chaque métrique pour retrouver le protocole du présent document.
+## Limites et choix à valider
 
-## Limite importante
-
-Ce benchmark ne garantit pas 60 fps sur un MacBook Air M4. Il montre que l’ensemble physique quatre roues + rendu JavaScript reste léger dans le budget image. Un essai dans Safari ou Chrome sur le Mac reste nécessaire pour mesurer la rasterisation Canvas, la composition et les FPS réels.
+La physique reste une estimation ludique à trois degrés de liberté, pas un jumeau numérique homologué. Le vrai Nürburgring, le rendu Three.js, les arbres, les tribunes, les fumées et la caméra embarquée sont des changements de périmètre par rapport à la demande initiale de circuit inventé et de décor minimal. Ils n’ont pas été supprimés pendant les corrections et doivent faire l’objet d’une validation utilisateur. Un essai visuel et de performance dans Safari ou Chrome sur Mac reste nécessaire.

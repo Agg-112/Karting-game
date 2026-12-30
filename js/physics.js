@@ -5,7 +5,7 @@ var Physics = (function () {
 
   var KART = {
     mass: 210,
-    Iz: 260,
+    Iz: 125, // Estimation châssis + roues/pilote ; inertie en lacet plus cohérente pour 210 kg.
     a: 0.57,
     b: 0.47,
     h: 0.30,
@@ -203,9 +203,14 @@ var Physics = (function () {
     st.wheelspin = false;
     st.locked = false;
 
-    var maxSteerNow = Math.min(KART.maxSteer, KART.gripSteer / Math.max(planarSpeed * planarSpeed, 9));
+    // Aide de stabilité progressive : inactive jusqu'à 70 km/h, pleinement active à 90.
+    // Réduit le cap d'accélération latérale demandé et ralentit les inversions rapides.
+    var assistT = clamp((planarSpeed - 70 / 3.6) / (20 / 3.6), 0, 1);
+    var assist = assistT * assistT * (3 - 2 * assistT);
+    var maxLatAccel = KART.gripSteer * (1 - 0.55 * assist);
+    var maxSteerNow = Math.min(KART.maxSteer, maxLatAccel / Math.max(planarSpeed * planarSpeed, 9));
     var target = cmd.steer * maxSteerNow;
-    var rate = Math.abs(target) < Math.abs(st.steer) ? KART.steerReturn : KART.steerRate;
+    var rate = (Math.abs(target) < Math.abs(st.steer) ? KART.steerReturn : KART.steerRate) * (1 - 0.40 * assist);
     st.steer += clamp(target - st.steer, -rate * dt, rate * dt);
 
     var wheelRPM = Math.abs(st.u) / (2 * Math.PI * KART.wheelRadius) * 60 * KART.finalDrive;
@@ -287,7 +292,8 @@ var Physics = (function () {
 
     var fxTotal = fxTires + aero.fx;
     var fyTotal = fyTires + aero.fy;
-    var yawTotal = yawTires + aero.yaw - KART.yawDamping * st.r;
+    var yawDamping = KART.yawDamping + 14 * assist;
+    var yawTotal = yawTires + aero.yaw - yawDamping * st.r;
     var axLong = fxTotal / KART.mass;
     var ayLong = fyTotal / KART.mass;
     var ax = axLong + st.v * st.r;
