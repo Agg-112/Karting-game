@@ -20,6 +20,8 @@ Depuis le répertoire :
 - `node test/sim-test.js`
 - `node test/benchmark.js` (mesure physique uniquement; rasterisation WebGL réelle non mesurée)
 - `node test/game-test.js`, `node test/render-smoke.js`, `node test/wheel-axis-test.js`, `node test/control-assist-test.js`
+- `node test/start-test.js` (clavier, clic, focus et panne audio au démarrage)
+- `node test/diagnostics-test.js` (affichage des erreurs JavaScript)
 - `node test/browser-pause-test.js` (ordre réel des événements clavier)
 - `node test/fps-test.js` (calcul et réinitialisation du compteur FPS)
 - `node test/render-geometry-test.js` (roues, murs, bords et voile de pause dans la scène Three.js)
@@ -29,6 +31,10 @@ Depuis le répertoire :
 Le bot de `sim-test.js` est un test de résistance rapide : il franchit la ligne, mais ses tours peuvent être invalidés par les sorties de piste. `game-bot-test.js` utilise un bot plus prudent et exige un tour sans sortie, les 64 checkpoints dans l’ordre et un record persisté.
 
 Le benchmark historique de rendu Canvas ne mesure plus le rendu Three.js/WebGL; `render-smoke.js` vérifie le montage de scène, les roues directrices et la projection gauche dans la caméra avec un WebGL factice, sans rasterisation. Aucun essai visuel navigateur n’est revendiqué.
+
+## Démarrage
+
+Le jeu démarre avec **Q**, une flèche ou un **clic sur le bouton de départ**. Le focus est donné au canvas pour que le clavier suive dans Firefox comme dans les autres navigateurs. Une panne audio ne bloque plus le démarrage. Les erreurs JavaScript non interceptées sont affichées dans le panneau d’erreur au lieu de laisser un écran silencieux.
 
 ## Démarrage sur machines limitées
 

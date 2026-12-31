@@ -49,6 +49,10 @@ Cette réduction artificielle de la réponse n’est pas une validation de réal
 
 Les régressions sont couvertes par `browser-pause-test.js`, `render-geometry-test.js` et `game-bot-test.js`.
 
+## Validation du démarrage
+
+`start-test.js` reproduisait huit défauts : erreur audio interruptive, `started` jamais validé, voile persistant et absence de clic/focus. La version corrigée passe les contrôles Q avec audio bloqué, transmission à la physique, clic, masquage du voile et focus du canvas. `diagnostics-test.js` vérifie que les erreurs JavaScript et les promesses rejetées sont affichées, sans faux positif pour une ressource sans message. Aucun navigateur réel n’est disponible dans le sandbox : ces tests simulent le DOM et les événements, ils ne remplacent pas un essai Firefox ou Safari sur Mac.
+
 ## Coût géométrique au démarrage
 
 | Version | Sommets | Indices | Tampons approximatifs |
@@ -64,6 +68,8 @@ Les bordures alternées sont désormais générées uniquement sur leurs segment
 node test/track-test.js
 node test/wheel-axis-test.js
 node test/game-test.js
+node test/start-test.js
+node test/diagnostics-test.js
 node test/control-assist-test.js
 node test/fps-test.js
 node test/browser-pause-test.js

@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <canvas id="game" aria-label="Circuit 3D du Nürburgring GP-Strecke"></canvas>
+  <canvas id="game" tabindex="0" aria-label="Circuit 3D du Nürburgring GP-Strecke"></canvas>
   <div id="hud">
     <div id="fps" class="fps" aria-label="Images par seconde">— FPS</div>
     <div class="topline"><div class="mark">NG</div><div class="brand">NÜRBURGRING <small>GP-STRECKE / KART TRAINER</small></div></div>
@@ -17,9 +17,10 @@
     <div class="foot"><span>← → PILOTER</span><span>Q ACCÉLÉRER</span><span>A FREINER</span><span>Z RECULER</span><span>C CAMÉRA</span><span>P PAUSE</span></div>
     <div class="pill">NÜRBURGRING GP <b>·</b> 5 144 M <b>·</b> 11,6 M DE LARGE</div>
     <div class="alert" id="offtrack">HORS PISTE</div><div class="alert" id="invalid">TOUR INVALIDÉ</div>
-    <div class="veil show" id="start"><div class="dialog"><div class="kicker">NÜRBURGRING GP · 01</div><h1>Prêt à<br>rouler ?</h1><p>Un kart, un tour propre, et la lumière qui baisse au-dessus de la grande courbe. Le chrono démarre au franchissement de la ligne.</p><div class="keygrid"><span><b>Q</b> accélérer</span><span><b>← →</b> direction</span><span><b>A</b> freiner</span><span><b>Z</b> marche arrière</span><span><b>C</b> caméra embarquée</span><span><b>R</b> replacer le kart</span></div><div class="cta">APPUYEZ SUR Q OU UNE FLÈCHE POUR DÉMARRER</div><p class="subnote">P / ÉCHAP : PAUSE · M : SON · AIDE STABILITÉ ACTIVE DÈS 70 KM/H</p></div></div>
+    <div class="veil show" id="start"><div class="dialog"><div class="kicker">NÜRBURGRING GP · 01</div><h1>Prêt à<br>rouler ?</h1><p>Un kart, un tour propre, et la lumière qui baisse au-dessus de la grande courbe. Le chrono démarre au franchissement de la ligne.</p><div class="keygrid"><span><b>Q</b> accélérer</span><span><b>← →</b> direction</span><span><b>A</b> freiner</span><span><b>Z</b> marche arrière</span><span><b>C</b> caméra embarquée</span><span><b>R</b> replacer le kart</span></div><button type="button" class="cta">CLIQUER ICI, Q OU UNE FLÈCHE</button><p class="subnote">P / ÉCHAP : PAUSE · M : SON · AIDE STABILITÉ ACTIVE DÈS 70 KM/H</p></div></div>
     <div class="veil" id="paused"><div class="dialog"><div class="kicker">SESSION SUSPENDUE</div><h1>Pause.</h1><p>Le moteur est coupé et le chronomètre arrêté.</p><div class="cta">P OU ÉCHAP POUR REPRENDRE</div></div></div>
   </div><div class="fatal" id="fatal" hidden>WebGL indisponible dans ce navigateur.</div>
+  <script src="js/diagnostics.js"></script>
   <script src="js/three.min.js"></script>
   <script src="js/track-data.js"></script>
   <script src="js/track.js"></script>
