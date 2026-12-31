@@ -2,7 +2,7 @@ const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
 const root = path.join(__dirname, '..');
-function createHarness(audioError) {
+function createHarness(audioError, updateError) {
   const listeners = { window: {}, document: {} };
   const rafs = [];
   const elements = {};
@@ -27,7 +27,7 @@ function createHarness(audioError) {
   element('fps').textContent = '— FPS';
   const track = { length: 100, count: 100, segment: 1, halfWidth: 4, wallDist: 6,
     pointAt(s) { return { x: s, y: 0, heading: 0 }; } };
-  let renderedStarted = null, lastThrottle = null, audioCalls = 0;
+  let renderedStarted = null, lastThrottle = null, audioCalls = 0, audioReady = false;
   const physics = {
     createState(_track, s) { return { x: s, y: 0, heading: 0, u: 0, v: 0, r: 0, steer: 0, rpm: 2400, s, lateral: 0, allWheelsOff: false, offTrack: false, wheelOff: [false, false, false, false], wheelSlip: [0, 0, 0, 0] }; },
     step(st, cmd) { lastThrottle = cmd.throttle; }
@@ -41,7 +41,7 @@ function createHarness(audioError) {
     localStorage: { getItem: () => null, setItem() {} },
     Render: { init() {}, build() {}, makeKart() {}, setPaused() {}, toggleCamera() {},
       render(st, tr, timing, dt, opts) { renderedStarted = opts.started; start.classList.toggle('show', !opts.started); } },
-    Sound: { ensure() { audioCalls++; if (audioError) throw new Error('Audio bloqué'); }, update() {}, setPaused() {}, toggleMute() {} }
+    Sound: { ensure() { audioCalls++; audioReady = true; if (audioError) throw new Error('Audio bloqué'); }, update() { if (audioReady && updateError) throw new Error('Update audio bloqué'); }, setPaused() {}, toggleMute() {} }
   };
   vm.createContext(box);
   for (const file of ['input.js', 'game.js']) vm.runInContext(fs.readFileSync(path.join(root, 'js', file), 'utf8'), box, { filename: file });
@@ -82,6 +82,14 @@ check('le clic démarre le jeu', click.getStarted() === true);
 check('le clic masque le voile', !click.elements.start.classList.contains('show'));
 check('le clic donne le focus au canvas', click.elements.game.focused === true);
 check('le clic initialise l’audio une fois', click.getAudioCalls() === 1);
+const update = createHarness(false, true);
+update.frameAt(0);
+update.keyDown('q');
+let updateFrameError = null;
+try { update.frameAt(20); } catch (error) { updateFrameError = error; }
+update.keyUp('q');
+check('une panne de Sound.update ne stoppe pas la frame', updateFrameError === null);
+check('le rendu masque le voile malgré une panne de Sound.update', update.getStarted() === true && !update.elements.start.classList.contains('show'));
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 check('le bouton de démarrage est présent', html.includes('<button type="button" class="cta">'));
 check('le canvas peut recevoir le focus', html.includes('id="game" tabindex="0"'));

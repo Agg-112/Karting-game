@@ -51,7 +51,7 @@ Les régressions sont couvertes par `browser-pause-test.js`, `render-geometry-te
 
 ## Validation du démarrage
 
-`start-test.js` reproduisait huit défauts : erreur audio interruptive, `started` jamais validé, voile persistant et absence de clic/focus. La version corrigée passe les contrôles Q avec audio bloqué, transmission à la physique, clic, masquage du voile et focus du canvas. `diagnostics-test.js` vérifie que les erreurs JavaScript et les promesses rejetées sont affichées, sans faux positif pour une ressource sans message. Aucun navigateur réel n’est disponible dans le sandbox : ces tests simulent le DOM et les événements, ils ne remplacent pas un essai Firefox ou Safari sur Mac.
+`start-test.js` reproduisait huit défauts : erreur audio interruptive, `started` jamais validé, voile persistant et absence de clic/focus. La version corrigée passe les contrôles Q avec audio bloqué, transmission à la physique, clic, masquage du voile et focus du canvas. Un cas supplémentaire reproduisait une panne de `Sound.update()` avant le rendu : le rendu et le compteur FPS sont désormais effectués avant l’audio, et toute erreur audio désactive seulement le son. `sound-test.js` valide le correctif de Claude sur le constructeur AudioContext, les oscillateurs, les paramètres et la reprise du contexte. `diagnostics-test.js` vérifie l’affichage des erreurs JavaScript. Aucun navigateur réel n’est disponible dans le sandbox : ces tests simulent le DOM et les événements, ils ne remplacent pas un essai Firefox ou Safari sur Mac.
 
 ## Coût géométrique au démarrage
 
@@ -69,6 +69,7 @@ node test/track-test.js
 node test/wheel-axis-test.js
 node test/game-test.js
 node test/start-test.js
+node test/sound-test.js
 node test/diagnostics-test.js
 node test/control-assist-test.js
 node test/fps-test.js

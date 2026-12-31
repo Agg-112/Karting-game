@@ -21,6 +21,7 @@ Depuis le répertoire :
 - `node test/benchmark.js` (mesure physique uniquement; rasterisation WebGL réelle non mesurée)
 - `node test/game-test.js`, `node test/render-smoke.js`, `node test/wheel-axis-test.js`, `node test/control-assist-test.js`
 - `node test/start-test.js` (clavier, clic, focus et panne audio au démarrage)
+- `node test/sound-test.js` (pannes AudioContext et reprise du contexte)
 - `node test/diagnostics-test.js` (affichage des erreurs JavaScript)
 - `node test/browser-pause-test.js` (ordre réel des événements clavier)
 - `node test/fps-test.js` (calcul et réinitialisation du compteur FPS)
@@ -34,7 +35,7 @@ Le benchmark historique de rendu Canvas ne mesure plus le rendu Three.js/WebGL; 
 
 ## Démarrage
 
-Le jeu démarre avec **Q**, une flèche ou un **clic sur le bouton de départ**. Le focus est donné au canvas pour que le clavier suive dans Firefox comme dans les autres navigateurs. Une panne audio ne bloque plus le démarrage. Les erreurs JavaScript non interceptées sont affichées dans le panneau d’erreur au lieu de laisser un écran silencieux.
+Le jeu démarre avec **Q**, une flèche ou un **clic sur le bouton de départ**. Le focus est donné au canvas pour que le clavier suive dans Firefox comme dans les autres navigateurs. Le rendu et le masque du voile sont effectués avant l’audio : une panne audio désactive seulement le son et ne bloque ni le démarrage ni les frames. Les erreurs JavaScript non interceptées sont affichées dans le panneau d’erreur au lieu de laisser un écran silencieux.
 
 ## Démarrage sur machines limitées
 
