@@ -27,6 +27,20 @@ var Render = (function () {
   function cloneSurface(textures, repeat){
     var map=configureTexture(textures.map.clone(),repeat),bump=configureTexture(textures.bump.clone(),repeat);map.needsUpdate=bump.needsUpdate=true;return{map:map,bump:bump};
   }
+  function carbonTextures(){
+    var size=64,data=new Uint8Array(size*size*4),seed=42;
+    function random(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
+    for(var y=0;y<size;y++)for(var x=0;x<size;x++){
+      var i=(y*size+x)*4,weave=(Math.floor(x/4)+Math.floor(y/4))%2,value=(weave?38:22)+(random()-.5)*8;
+      data[i]=Math.max(0,value-2);data[i+1]=Math.max(0,value);data[i+2]=Math.max(0,value+3);data[i+3]=255;
+    }
+    var map=configureTexture(new T.DataTexture(data,size,size,T.RGBAFormat),4),bump=configureTexture(new T.DataTexture(data,size,size,T.RGBAFormat),4);map.colorSpace=T.SRGBColorSpace;bump.colorSpace=T.NoColorSpace;map.needsUpdate=bump.needsUpdate=true;return{map:map,bump:bump};
+  }
+  function roundedBox(w,h,d,r,material,parent,x,y,z,name){
+    var shape=new T.Shape(),w2=w/2-r,h2=h/2-r,rr=Math.min(r,w2,h2);
+    shape.moveTo(-w2+rr,-h2);shape.lineTo(w2-rr,-h2);shape.quadraticCurveTo(w2,-h2,w2,-h2+rr);shape.lineTo(w2,h2-rr);shape.quadraticCurveTo(w2,h2,w2-rr,h2);shape.lineTo(-w2+rr,h2);shape.quadraticCurveTo(-w2,h2,-w2,h2-rr);shape.lineTo(-w2,-h2+rr);shape.quadraticCurveTo(-w2,-h2,-w2+rr,-h2);
+    var geo=new T.ExtrudeGeometry(shape,{depth:Math.max(.001,d-2*r),bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:r,bevelThickness:r,curveSegments:4});geo.center();var m=mesh(geo,material,parent,x,y,z);if(name)m.name=name;return m;
+  }
   function init(el){
     T=THREE;camPos=new T.Vector3();lookPos=new T.Vector3(); canvas=el; hud=document.getElementById('hud'); minimap=document.getElementById('map');ctxMini=minimap.getContext('2d');
     try {renderer=new T.WebGLRenderer({canvas:el,antialias:true,alpha:false,powerPreference:'high-performance'});} catch(e){document.getElementById('fatal').hidden=false;throw e;}
@@ -95,7 +109,8 @@ var Render = (function () {
     var tube=track.tireHeight/6;
     var tireGeos=[-1,0,1].map(function(level){var g=new T.TorusGeometry(track.tireRadius-tube,tube,8,12);g.translate(0,0,level*track.tireHeight/3);return g;});
     var linerGeo=new T.CylinderGeometry(track.tireRadius*.36,track.tireRadius*.36,track.tireHeight*.98,16,1,true);linerGeo.rotateX(Math.PI/2);
-    var tireMats=[mat('#202326',.94),mat('#a83932',.94),mat('#e4e2d9',.94)],linerMat=mat('#141619',.96);
+    var barrierRubber=surfaceTextures('rubber');configureTexture(barrierRubber.bump,3);
+    var tireMats=[new T.MeshStandardMaterial({color:'#202326',bumpMap:barrierRubber.bump,bumpScale:.018,roughness:.94}),new T.MeshStandardMaterial({color:'#a83932',bumpMap:barrierRubber.bump,bumpScale:.018,roughness:.94}),new T.MeshStandardMaterial({color:'#e4e2d9',bumpMap:barrierRubber.bump,bumpScale:.018,roughness:.94})],linerMat=new T.MeshStandardMaterial({color:'#141619',bumpMap:barrierRubber.bump,bumpScale:.018,roughness:.96});
     var count=Math.ceil(track.length/2.3);
     function tireInstance(geo,material,name){var im=new T.InstancedMesh(geo,material,count*2);im.name=name;im.castShadow=true;im.receiveShadow=true;trackGroup.add(im);return im;}
     var stacks=tireMats.map(function(m){return tireGeos.map(function(g){return tireInstance(g,m,'tire-stack');});});
@@ -136,23 +151,88 @@ var Render = (function () {
     for(var side of [-1,1]){var p=track.pointAt(28),lx=-Math.sin(p.heading),ly=Math.cos(p.heading),x=p.x+lx*side*13,z=-(p.y+ly*side*13);var stand=mesh(new T.BoxGeometry(19,3.3,5),mat('#65717a'),trackGroup,x,1.7,z);stand.rotation.y=-p.heading;stand.castShadow=true;for(var r=0;r<3;r++){var bench=mesh(new T.BoxGeometry(17,.18,.7),mat(['#d8aa50','#e2e0d7','#456e91'][r]),trackGroup,x,.8+r*.68,z-side*(r*.65));bench.rotation.y=-p.heading;}}
     trackGroup.traverse(function(o){if(o.isMesh)o.receiveShadow=true;});
   }
-  function makeKart(){kart=new T.Group();scene.add(kart);var red=mat('#cf3b32',.36),black=mat('#17191b'),rubber=mat('#101214'),metal=mat('#b5b8b4',.3),suit=mat('#244c74'),visor=mat('#a9d8df',.22);
+  function makeKart(){
+    kart=new T.Group();kart.name='kart';scene.add(kart);
+    var paint=new T.MeshPhysicalMaterial({color:'#e10600',roughness:.24,metalness:.25,clearcoat:1,clearcoatRoughness:.12});
+    var flash=new T.MeshStandardMaterial({color:'#ff2a2a',emissive:'#ff1010',emissiveIntensity:.35,roughness:.3});
+    var carbonSurfaces=carbonTextures(),carbon=new T.MeshStandardMaterial({color:'#ffffff',map:carbonSurfaces.map,bumpMap:carbonSurfaces.bump,bumpScale:.012,roughness:.42,metalness:.35});
+    var black=mat('#111418',.38),metal=new T.MeshStandardMaterial({color:'#c7ccd1',roughness:.24,metalness:.85});
+    var rubberSurfaces=surfaceTextures('rubber'),rubber=new T.MeshStandardMaterial({color:'#ffffff',map:rubberSurfaces.map,bumpMap:rubberSurfaces.bump,bumpScale:.018,roughness:.92});
+    configureTexture(rubber.map,2);configureTexture(rubber.bumpMap,2);
+    var suit=mat('#11151c',.72),suitRed=mat('#c80912',.55),glove=mat('#080a0d',.8),white=mat('#f4f4f0',.32);
+    var visorMaterial=new T.MeshPhysicalMaterial({color:'#101c28',metalness:.45,roughness:.08,transparent:true,opacity:.92,clearcoat:1,clearcoatRoughness:.08,side:T.DoubleSide,depthWrite:false});
     brakeMaterial=new T.MeshStandardMaterial({color:'#7f110d',emissive:'#ff2a18',emissiveIntensity:0,roughness:.35});
-    mesh(new T.BoxGeometry(1.45,.14,.82),red,kart,-.05,.28,0).castShadow=true;
-    mesh(new T.BoxGeometry(.7,.13,1.55),mat('#262a2b'),kart,-.52,.22,0);
-    mesh(new T.BoxGeometry(.42,.33,.45),metal,kart,-.55,.46,.15);mesh(new T.CylinderGeometry(.08,.11,.34,10),metal,kart,-.52,.65,.16);
-    mesh(new T.BoxGeometry(.48,.48,.12),black,kart,.05,.48,0);mesh(new T.BoxGeometry(.38,.47,.28),suit,kart,.05,.76,0);
-    var head=mesh(new T.SphereGeometry(.22,16,12),mat('#f1f0e7'),kart,.12,1.12,0);head.scale.set(.9,1,1);
-    mesh(new T.BoxGeometry(.26,.12,.35),visor,kart,.29,1.15,0);
-    var steering=mesh(new T.TorusGeometry(.24,.025,8,20),black,kart,.48,.67,0);steering.rotation.y=Math.PI/2;steering.rotation.x=.36;
+
+    roundedBox(1.65,.10,.92,.035,carbon,kart,-.05,.20,0,'kart-carbon');
+    roundedBox(1.42,.16,.82,.055,paint,kart,-.05,.30,0,'kart-chassis');
+    var nose=mesh(new T.ConeGeometry(.32,.68,4,2),paint,kart,.78,.30,0);nose.name='kart-chassis';nose.rotation.z=-Math.PI/2;nose.rotation.x=Math.PI/4;nose.scale.z=.85;
+    for(var side of [-1,1]){
+      roundedBox(.88,.20,.24,.045,paint,kart,-.18,.36,side*.46,'kart-chassis');
+      roundedBox(.52,.12,.025,.01,carbon,kart,-.12,.38,side*.59,'kart-carbon');
+      roundedBox(.64,.035,.03,.008,flash,kart,-.12,.47,side*.59,'kart-flash');
+      for(var boltX of [-.45,.05]){var bolt=mesh(new T.CylinderGeometry(.022,.022,.018,8),metal,kart,boltX,.36,side*.60);bolt.name='kart-bolt';bolt.rotation.x=Math.PI/2;}
+      roundedBox(.16,.05,.10,.015,metal,kart,.48,.23,side*.17,'kart-pedal');
+    }
+    roundedBox(.48,.16,.52,.06,carbon,kart,-.28,.43,0,'kart-carbon');
+    var seatBack=roundedBox(.16,.58,.52,.05,carbon,kart,-.48,.70,0,'kart-carbon');seatBack.rotation.z=-.18;
+    var seatInsert=roundedBox(.08,.36,.34,.025,suitRed,kart,-.34,.72,0,'kart-seat-insert');seatInsert.rotation.z=-.18;
+    roundedBox(.42,.34,.46,.04,metal,kart,-.62,.48,.12,'kart-engine');
+    var engineCylinder=mesh(new T.CylinderGeometry(.09,.11,.36,16),metal,kart,-.60,.72,.14);engineCylinder.rotation.z=.15;
+    for(var fin=0;fin<3;fin++){var cooling=mesh(new T.TorusGeometry(.11,.012,6,16),black,kart,-.60,.62+fin*.07,.14);cooling.rotation.x=Math.PI/2;}
+    var exhaust=mesh(new T.CylinderGeometry(.055,.07,.42,16,1,true),metal,kart,-.92,.34,.28);exhaust.name='kart-exhaust';exhaust.rotation.z=Math.PI/2;
+    var exhaustInner=mesh(new T.CylinderGeometry(.042,.052,.43,12,1,true),black,kart,-.92,.34,.28);exhaustInner.rotation.z=Math.PI/2;
+    roundedBox(.12,.10,1.72,.025,metal,kart,1.02,.27,0,'kart-bumper');
+    roundedBox(.12,.10,1.55,.025,metal,kart,-.88,.27,0,'kart-bumper');
+
+    var steering=new T.Group();steering.position.set(.48,.67,0);steering.rotation.y=Math.PI/2;steering.rotation.x=.36;kart.add(steering);
+    mesh(new T.TorusGeometry(.24,.022,10,32),black,steering,0,0,0);
+    for(var angle of [0,Math.PI*2/3,-Math.PI*2/3]){var spoke=mesh(new T.BoxGeometry(.22,.022,.022),metal,steering,0,0,0);spoke.name='steering-spoke';spoke.rotation.z=angle;}
+    mesh(new T.SphereGeometry(.045,12,8),metal,steering,0,0,0);
+
     wheelMeshes=[];wheelSteerGroups=[];wheelSpinGroups=[];
-    var tireGeo=new T.CylinderGeometry(Physics.KART.wheelRadius,Physics.KART.wheelRadius,.18,16);tireGeo.rotateX(Math.PI/2); // l’axe natif Y devient l’axe latéral Z du kart
-    var hubGeo=new T.CylinderGeometry(Physics.KART.wheelRadius*.45,Physics.KART.wheelRadius*.45,.19,12);hubGeo.rotateX(Math.PI/2);
-    for(var axle of [{x:Physics.KART.a,half:Physics.KART.halfTrackFront},{x:-Physics.KART.b,half:Physics.KART.halfTrackRear}])for(var side of [-1,1]){var steerGroup=new T.Group();steerGroup.position.set(axle.x,Physics.KART.wheelRadius+.02,side*axle.half);kart.add(steerGroup);var spinGroup=new T.Group();steerGroup.add(spinGroup);var wh=mesh(tireGeo,rubber,spinGroup,0,0,0);wh.castShadow=true;wheelMeshes.push(wh);mesh(hubGeo,metal,spinGroup,0,0,0);wheelSteerGroups.push(steerGroup);wheelSpinGroups.push(spinGroup);}
-    mesh(new T.BoxGeometry(.12,.1,1.72),metal,kart,.72,.27,0);
-    var brakeLight=mesh(new T.BoxGeometry(.05,.12,.32),brakeMaterial,kart,-.79,.46,0);brakeLight.name='brake-light';
+    var tireGeo=new T.CylinderGeometry(Physics.KART.wheelRadius,Physics.KART.wheelRadius,.18,24);tireGeo.rotateX(Math.PI/2);
+    var sidewallGeo=new T.TorusGeometry(Physics.KART.wheelRadius*.82,Physics.KART.wheelRadius*.18,8,24);
+    var hubGeo=new T.CylinderGeometry(Physics.KART.wheelRadius*.45,Physics.KART.wheelRadius*.45,.19,16);hubGeo.rotateX(Math.PI/2);
+    var lugGeo=new T.CylinderGeometry(.012,.012,.015,6);lugGeo.rotateX(Math.PI/2);
+    for(var axle of [{x:Physics.KART.a,half:Physics.KART.halfTrackFront},{x:-Physics.KART.b,half:Physics.KART.halfTrackRear}])for(var side of [-1,1]){
+      var steerGroup=new T.Group();steerGroup.position.set(axle.x,Physics.KART.wheelRadius+.02,side*axle.half);kart.add(steerGroup);var spinGroup=new T.Group();steerGroup.add(spinGroup);
+      var wh=mesh(tireGeo,rubber,spinGroup,0,0,0);wh.name='kart-tire';wheelMeshes.push(wh);
+      for(var shoulder of [-1,1]){var sidewall=mesh(sidewallGeo,rubber,spinGroup,0,0,shoulder*.065);sidewall.name='kart-tire-sidewall';}
+      mesh(hubGeo,metal,spinGroup,0,0,0);
+      for(var lug=0;lug<5;lug++){var a=lug*Math.PI*2/5;var nut=mesh(lugGeo,metal,spinGroup,Math.cos(a)*Physics.KART.wheelRadius*.28,Math.sin(a)*Physics.KART.wheelRadius*.28,side*.102);nut.name='kart-lug';}
+      wheelSteerGroups.push(steerGroup);wheelSpinGroups.push(spinGroup);
+    }
+
+    var driver=new T.Group();driver.name='driver';kart.add(driver);
+    var hips=mesh(new T.SphereGeometry(.22,20,12),suit,driver,-.20,.53,0);hips.name='driver-hips';hips.scale.set(1.1,.75,1.15);
+    var torso=mesh(new T.CapsuleGeometry(.19,.34,6,12),suit,driver,-.02,.82,0);torso.name='driver-torso';torso.scale.set(1,1,1.22);torso.rotation.z=-.22;
+    var chest=roundedBox(.07,.30,.34,.02,suitRed,driver,.17,.84,0,'driver-stripe');chest.rotation.z=-.22;
+    function limb(radius,length,material,x,y,z,rx,rz){var part=mesh(new T.CapsuleGeometry(radius,length,5,10),material,driver,x,y,z);part.name='driver-limb';part.rotation.x=rx;part.rotation.z=rz;return part;}
+    for(var side of [-1,1]){
+      limb(.065,.24,suit,.10,.80,side*.24,side*.25,-.65);
+      limb(.055,.24,suit,.31,.69,side*.19,side*.35,-1.25);
+      var hand=mesh(new T.SphereGeometry(.07,12,8),glove,driver,.47,.67,side*.20);hand.name='driver-hand';hand.scale.set(1.2,.8,1);
+      var shoulder=mesh(new T.SphereGeometry(.09,12,8),suitRed,driver,.02,.92,side*.23);shoulder.name='driver-shoulder';
+      limb(.09,.30,suit,.10,.46,side*.16,0,-1.05);
+      limb(.07,.30,suit,.36,.29,side*.16,0,.35);
+      roundedBox(.24,.12,.16,.035,glove,driver,.50,.18,side*.16,'driver-boot');
+    }
+    mesh(new T.CylinderGeometry(.07,.08,.12,12),glove,driver,.07,1.02,0);
+
+    var helmet=new T.Group();helmet.name='helmet';helmet.position.set(.12,1.12,0);kart.add(helmet);
+    var shell=mesh(new T.SphereGeometry(.235,32,20),paint,helmet,0,0,0);shell.name='helmet-shell';shell.scale.set(1.05,1.08,1);
+    var rearPanel=mesh(new T.SphereGeometry(.20,24,16),black,helmet,-.15,-.01,0);rearPanel.name='helmet-rear-panel';rearPanel.scale.set(.60,1.02,1.02);
+    var visorAngle={phiStart:Math.PI*.65,phiLength:Math.PI*.70,thetaStart:Math.PI*.36,thetaLength:Math.PI*.30};
+    mesh(new T.SphereGeometry(.252,24,8,visorAngle.phiStart,visorAngle.phiLength,visorAngle.thetaStart,visorAngle.thetaLength),black,helmet,0,0,0).name='helmet-visor-gasket';
+    mesh(new T.SphereGeometry(.256,24,8,visorAngle.phiStart,visorAngle.phiLength,visorAngle.thetaStart,visorAngle.thetaLength),visorMaterial,helmet,0,0,0).name='helmet-visor';
+    roundedBox(.28,.025,.07,.01,white,helmet,-.02,.255,0,'helmet-stripe');
+    for(var side of [-1,1])roundedBox(.24,.07,.025,.008,black,helmet,-.03,.03,side*.225,'helmet-stripe');
+    var spoiler=roundedBox(.14,.045,.38,.018,black,helmet,-.245,.06,0,'helmet-spoiler');spoiler.rotation.z=-.12;
+    for(var ventZ of [-.09,0,.09])roundedBox(.035,.055,.045,.008,black,helmet,-.225,-.06,ventZ,'helmet-vent');
+    roundedBox(.03,.16,.06,.008,white,helmet,-.23,.02,0,'helmet-stripe');
+
+    var brakeLight=mesh(new T.BoxGeometry(.05,.12,.32),brakeMaterial,kart,-.94,.46,0);brakeLight.name='brake-light';
     kart.traverse(function(o){if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
-    // Pools circulaires : marques/smoke réutilisés, sans allocations pendant la course.
     var markMat=new T.MeshBasicMaterial({color:0x17191b,transparent:true,opacity:.55,depthWrite:false,side:T.DoubleSide});
     var markGeo=new T.CircleGeometry(.14,10);markGeo.rotateX(-Math.PI/2);marks=[];
     for(var m=0;m<40;m++){var mark=mesh(markGeo,markMat,scene,0,-50,0);mark.visible=false;marks.push(mark);}

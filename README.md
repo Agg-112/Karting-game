@@ -18,7 +18,14 @@ Simulation à pas fixe de 120 Hz, châssis rigide à 3 degrés de liberté et qu
 
 Le modèle initial donne environ 0–60 km/h en 6,75 s et 0–100 en 10,31 s dans l’essai de ligne droite du test. Le régime est directement imposé par vitesse de roue et rapport final (aucun embrayage simulé), et le couple moteur initial à bas régime est modeste. Modifier le couple sans essai pilote a dégradé le robot de validation, aussi la courbe originale a été conservée. Le chiffre dépend du protocole (départ arrêté, pas de frein, pleine accélération).
 
-L’affichage comporte des ombres 2048×2048 concentrées autour du kart, toutes les pièces du kart projetant et recevant les ombres, ainsi que des murs de trois pneus arrondis empilés avec centre creux. Leur face interne reste alignée sur la collision à 8 m. Un feu arrière signale W et A. Les marques de glisse et bouffées de fumée sont réutilisées en pool lors de dérive arrière. La validation du chrono exige des checkpoints ordonnés dans le sens avant. Les valeurs ne prétendent pas représenter un circuit ou un kart mesuré.
+## Réalisme visuel
+
+- **Piste inchangée :** le tracé reste identique à 5 144,106 m. L’asphalte, l’herbe, le caoutchouc et le carbone utilisent des textures procédurales avec relief, sans ressource réseau. Les bordures ont un dessus surélevé à 0,085 m et des flancs verticaux ; les zones de sortie tondues vont de la piste aux pneus sans modifier leur physique.
+- **Arbres et ombres :** conifères à 4 étages, feuillus à 3 couronnes, troncs à 10 segments et variations de vert. Les ombres utilisent une carte 3072×3072 et un frustum de 120 m.
+- **Kart et pilote :** peinture rouge à vernis physique, éléments noirs brillants, carbone texturé, side-pods, direction à 3 branches et 99 pièces au total. Le pilote a 8 membres articulés ; le casque 32×20 possède une visière courbe teintée orientée vers l’avant, un spoiler et des entrées d’air arrière.
+- **Pneus :** les roues du kart ont des flancs arrondis alignés sur leur rayon physique. Les murs conservent trois pneus empilés avec centre creux, un relief de caoutchouc procédural et une face interne à 8 m. Un feu arrière signale W et A.
+
+Les marques de glisse et bouffées de fumée sont réutilisées en pool lors de dérive arrière. La validation du chrono exige des checkpoints ordonnés dans le sens avant. Les valeurs ne prétendent pas représenter un circuit ou un kart mesuré.
 
 ## Tests
 Depuis le répertoire :
@@ -33,7 +40,8 @@ Depuis le répertoire :
 - `node test/browser-pause-test.js` (ordre réel des événements clavier)
 - `node test/fps-test.js` (calcul et réinitialisation du compteur FPS)
 - `node test/render-geometry-test.js` (roues, pneus empilés, ombres, feu de frein, bords et voile de pause)
-- `node test/geometry-cost-test.js` (budget géométrique et coût instancié des pneus)
+- `node test/visual-detail-test.js` (textures, bordures, zones de sortie, arbres, kart, pilote et casque)
+- `node test/geometry-cost-test.js` (budgets géométriques et instanciés des pneus et arbres)
 - `node test/game-bot-test.js` (bot prudent dans la vraie boucle de chronométrage)
 
 Le bot de `sim-test.js` est un test de résistance rapide : il franchit la ligne, mais ses tours peuvent être invalidés par les sorties de piste. `game-bot-test.js` utilise un bot plus prudent et exige un tour sans sortie, les 64 checkpoints dans l’ordre et un record persisté.
@@ -46,7 +54,7 @@ Le jeu démarre avec **Q**, une flèche ou un **clic sur le bouton de départ**.
 
 ## Démarrage sur machines limitées
 
-Les bordures alternées ne génèrent que leurs segments visibles. `geometry-cost-test.js` impose moins de 100 000 sommets et 300 000 indices pour les géométries uniques, ainsi que moins de 2 millions de sommets instanciés et 10 appels de dessin pour les pneus à chaque passe. La version actuelle mesure 1 722 490 sommets de pneus par passe. Le coût réel des ombres et le FPS GPU sur Mac ne sont pas mesurés par ce test.
+Les bordures alternées ne génèrent que leurs segments visibles. `geometry-cost-test.js` impose moins de 100 000 sommets et 300 000 indices pour les géométries uniques, moins de 2 millions de sommets et 10 appels pour les pneus, et moins d’un million de sommets et 10 appels pour les arbres à chaque passe. La version actuelle mesure 61 360 sommets uniques, 1 722 490 sommets de pneus et 395 280 sommets d’arbres. Le coût réel des ombres 3072×3072 et le FPS GPU sur Mac ne sont pas mesurés par ce test.
 
 ## Compteur FPS
 

@@ -2,7 +2,7 @@
 
 ## Périmètre
 
-Les mesures ont été exécutées avec Node.js 22.24.0 dans le sandbox Linux. Le jeu utilise Three.js/WebGL, mais **aucun GPU, navigateur graphique, FPS ou rasterisation réelle n’a été mesuré**. Les tests de rendu utilisent la scène Three.js réelle avec un renderer WebGL factice.
+Les mesures ont été exécutées avec Node.js 22.24.0 dans le sandbox Linux. Le jeu utilise Three.js/WebGL, mais **aucun GPU, navigateur graphique, FPS ou rasterisation WebGL réelle n’a été mesuré**. Les tests de rendu utilisent la scène Three.js réelle avec un renderer WebGL factice. Des aperçus logiciels avant et arrière du modèle ont aussi été inspectés pour détecter les assemblages évidents ; ils ne valident ni les matériaux WebGL ni les ombres GPU.
 
 ## Résultats physiques — médiane de trois exécutions
 
@@ -14,7 +14,7 @@ Protocole : `node test/benchmark.js`, 72 000 pas à 120 Hz, soit 600 secondes si
 - Bot de résistance : 1 tour franchi, vitesse maximale 65,9 km/h, 24,4 s avec les quatre roues dehors, 51,4 s avec au moins une roue dehors et 49 pas de contact mural.
 - Toutes les valeurs sont finies dans les trois exécutions ; le déplacement latéral reste borné à 8 m.
 
-Le contrôle final après l’ajout de W mesure **0,003228 ms/pas** en moyenne, **0,005733 ms** au 95e percentile et **0,006456 ms** par image à 60 fps, soit environ **0,0387 % d’un cœur**. Les trajectoires et temps des bots sont inchangés.
+Le contrôle final après l’ajout de W mesure **0,003228 ms/pas** en moyenne, **0,005733 ms** au 95e percentile et **0,006456 ms** par image à 60 fps, soit environ **0,0387 % d’un cœur**. Après les détails visuels, le contrôle mesure **0,003314 ms/pas**, **0,005912 ms** au 95e percentile et **0,006628 ms** par image à 60 fps, soit environ **0,0398 % d’un cœur**. Les trajectoires et temps des bots sont inchangés.
 
 Ces mesures ne comprennent pas le rendu WebGL et ne garantissent pas les FPS sur un MacBook Air M2 avec 8 Go de RAM.
 
@@ -30,11 +30,15 @@ W applique 15 % de la commande de A, sans addition lorsque les deux touches sont
 
 W ajoute donc **92,4 N** sur l’avant et **1,551 m/s²** de décélération par rapport au lâcher de Q dans ce scénario. La charge minimale reste de 244 N et aucune roue ne se bloque. A reste beaucoup plus fort et fait moins bien tourner dans ce cas précis. Ces mesures synthétiques ne garantissent ni un rayon inférieur dans tous les virages ni le comportement d’un kart réel.
 
-## Rendu et budget des pneus
+## Rendu détaillé et budgets
 
-Les ombres utilisent une carte 2048×2048 et un frustum de 90 m centré sur le kart, au lieu de 300 m précédemment. Toutes les pièces du kart projettent et reçoivent les ombres ; la piste, les bordures et les pneus les reçoivent. Le feu arrière passe son émission de 0 à 1,8 avec W ou A.
+Le tracé reste strictement identique : **5 144,105957 m**, 1 029 points, demi-largeur 5,8 m et collision à 8 m. L’asphalte et l’herbe utilisent des `DataTexture` procédurales avec relief et UV. Les bordures alternées ont un dessus à **0,085 m** et des flancs verticaux. Deux meshes de zones de sortie tondues couvrent la distance de la piste aux pneus, sans changer la surface physique.
 
-Chaque mur visuel compte trois pneus toroïdaux empilés avec un centre creux et un flanc interne sombre. Les sommets réels vérifient une hauteur totale de **0,850 m**, un rayon externe de **0,45 m** et une face interne à **8,000 m**, alignée sur la collision. Le coût mesuré est de **1 722 490 sommets instanciés par passe** et **10 appels de dessin**, sous les budgets de 2 millions et 10 appels. Les géométries uniques totalisent 20 144 sommets et 48 522 indices, environ 0,566 Mio. Aucun FPS GPU réel n’est déduit de ces comptes.
+Les arbres comptent **4 étages de conifères** à 16 segments et **3 couronnes de feuillus**, avec des troncs à 10 segments et des couleurs déterministes. Leur coût est de **395 280 sommets instanciés par passe** et **8 appels de dessin**, sous le budget d’un million et 10 appels. Les ombres utilisent une carte **3072×3072** et un frustum de **120 m**. Toutes les pièces du kart, du pilote et des arbres projettent et reçoivent les ombres.
+
+Le kart rouge/noir utilise une peinture physique à vernis, du carbone texturé et **99 meshes** avec le pilote. Le pilote compte **8 membres articulés**. Le casque 32×20 a une visière sphérique teintée orientée vers l’avant et placée à l’extérieur de la coque, ainsi qu’un spoiler et trois entrées d’air arrière. Les aperçus logiciels avant/arrière n’ont montré ni pièce flottante ni intersection évidente. Huit flancs de roues arrondis conservent le rayon physique.
+
+Chaque mur visuel compte toujours trois pneus toroïdaux empilés avec un centre creux, un flanc interne sombre et un relief de caoutchouc procédural qui préserve les couleurs. Les sommets réels vérifient une hauteur totale de **0,850 m**, un rayon externe de **0,45 m** et une face interne à **8,000 m**. Leur coût reste de **1 722 490 sommets instanciés par passe** et **10 appels de dessin**. Les géométries uniques totalisent désormais **61 360 sommets**, **114 126 indices** et environ **1,90 Mio**. Aucun FPS GPU réel n’est déduit de ces comptes.
 
 ## Bots et validation du chronométrage
 
@@ -80,8 +84,9 @@ Les régressions sont couvertes par `browser-pause-test.js`, `render-geometry-te
 | Avant correction | 5 318 115 | 15 938 634 | 182,47 Mio |
 | Après correction des bordures | 19 787 | 46 758 | 0,55 Mio |
 | Après amélioration des pneus | 20 144 | 48 522 | 0,566 Mio |
+| Après détails visuels complets | 61 360 | 114 126 | 1,90 Mio |
 
-Les bordures alternées sont désormais générées uniquement sur leurs segments visibles, au lieu de reconstruire toute la piste pour chaque bloc. `geometry-cost-test.js` vérifie aussi la présence des deux bordures de 4 116 sommets chacune et impose moins de 100 000 sommets et 300 000 indices pour toute la scène. Cette réduction d’environ 99,7 % corrige une cause probable de blocage initial sur Mac 8 Go, sans remplacer un essai dans un vrai navigateur.
+Les bordures alternées sont générées uniquement sur leurs segments visibles. `geometry-cost-test.js` vérifie les deux bordures surélevées de 8 232 sommets chacune et impose moins de 100 000 sommets et 300 000 indices pour les géométries uniques. Il impose aussi moins de 2 millions de sommets et 10 appels pour les pneus, et moins d’un million de sommets et 10 appels pour les arbres à chaque passe. Ces budgets ne remplacent pas un essai GPU dans un vrai navigateur.
 
 ## Reproduire
 
@@ -99,6 +104,7 @@ node test/browser-pause-test.js
 node test/render-smoke.js
 node test/render-geometry-test.js
 node test/geometry-cost-test.js
+node test/visual-detail-test.js
 node test/game-bot-test.js
 node test/sim-test.js
 node test/benchmark.js
@@ -106,4 +112,4 @@ node test/benchmark.js
 
 ## Limites et choix à valider
 
-La physique reste une estimation ludique à trois degrés de liberté, pas un jumeau numérique homologué. Le vrai Nürburgring, le rendu Three.js, les arbres, les tribunes, les fumées et la caméra embarquée sont des changements de périmètre par rapport à la demande initiale de circuit inventé et de décor minimal. Ils n’ont pas été supprimés pendant les corrections et doivent faire l’objet d’une validation utilisateur. Un essai visuel et de performance dans ton navigateur sur Mac reste nécessaire.
+La physique reste une estimation ludique à trois degrés de liberté, pas un jumeau numérique homologué. Le tracé réel du Nürburgring est **conservé à la demande explicite de l’utilisateur** ; seules ses surfaces et ses abords visuels changent. Le rendu Three.js, les arbres, les tribunes, les fumées et la caméra embarquée restent des choix de périmètre à valider. Un essai visuel et de performance dans ton navigateur sur Mac reste nécessaire.
