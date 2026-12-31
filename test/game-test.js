@@ -18,7 +18,14 @@ function run(file, box) {
   listeners.keydown(ev('q')); listeners.blur(); assert.equal(box.Input.state().throttle, 0);
   listeners.keydown(ev('ArrowLeft')); assert.equal(box.Input.state().steer, 1);
   listeners.keyup(ev('ArrowLeft')); assert.equal(box.Input.state().steer, 0);
-  console.log('PASS input: Cmd shortcut and blur release held keys');
+  listeners.keydown(ev('w')); assert.equal(box.Input.state().lightBrake, 1);
+  assert.equal(box.Input.state().brake, 0);
+  listeners.keyup(ev('w')); assert.equal(box.Input.state().lightBrake, 0);
+  listeners.keydown(ev('a')); listeners.keydown(ev('w'));
+  assert.equal(box.Input.state().brake, 1);
+  assert.equal(box.Input.state().lightBrake, 1);
+  listeners.keyup(ev('a')); listeners.keyup(ev('w'));
+  console.log('PASS input: Cmd shortcut, blur release held keys and independent W light brake');
 }
 
 // Exercise the game's actual ordered, signed gate/lap logic with a deterministic track-motion driver.
@@ -26,13 +33,13 @@ function run(file, box) {
   const listeners = {}, documentListeners = {}, rafs = [];
   const track = { length: 100, count: 100, segment: 1, halfWidth: 4,
     pointAt(s) { return { x: s, y: 0, heading: 0 }; } };
-  let desiredS = 0, captured, pauseSound = false, renderPaused = false;
+  let desiredS = 0, captured, receivedCmd, pauseSound = false, renderPaused = false;
   const physics = {
     createState(_tr, s) { return { x: s, y: 0, heading: 0, u: 0, v: 0, r: 0, steer: 0,
       rpm: 2400, s, lateral: 0, allWheelsOff: false, offTrack: false, wheelOff: [false,false,false,false], wheelSlip: [0,0,0,0] }; },
-    step(st) { st.s = desiredS; st.x = desiredS; st.y = 0; st.u = 0; st.v = 0; st.allWheelsOff = false; }
+    step(st, command) { receivedCmd = command; st.s = desiredS; st.x = desiredS; st.y = 0; st.u = 0; st.v = 0; st.allWheelsOff = false; }
   };
-  const cmd = { throttle: 0, brake: 0, reverse: 0, steer: 0 };
+  const cmd = { throttle: 0, brake: 0, lightBrake: 0, reverse: 0, steer: 0 };
   const box = { console, Track: { build: () => track }, Physics: physics,
     window: { addEventListener: (n, f) => { listeners[n] = f; } },
     document: { hidden: false, getElementById: () => ({}), addEventListener: (n,f) => { documentListeners[n] = f; } },
@@ -63,6 +70,12 @@ function run(file, box) {
   assert.equal(captured.timing.best, bestBefore);
   assert.equal(acceptedBest, bestBefore);
   console.log('PASS game: valid ordered lap accepted; reverse-over-line exploit rejected');
+  cmd.lightBrake = 1;
+  tickTo(200.01);
+  assert.equal(receivedCmd.lightBrake, 1, 'W must reach the physics command');
+  assert.equal(receivedCmd.brake, 0, 'W must remain independent from the full brake');
+  cmd.lightBrake = 0;
+  console.log('PASS game: W light brake reaches physics independently');
   box.callbacks.onPause();
   const timeAtPause=captured.timing.time;
   const queued=rafs.shift(); assert(queued,'pause should leave at most one pending frame');

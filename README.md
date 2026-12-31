@@ -3,33 +3,22 @@
 Jeu de kart 3D autonome, en français, utilisant Three.js r160 inclus localement. Décompressez l’archive puis ouvrez `index.html` dans un navigateur avec WebGL activé. Aucun serveur ou accès réseau n’est requis; le jeu n’importe pas de polices distantes.
 
 ## Commandes
-- **Q** accélérer · **A** freiner · **Z** reculer lorsque presque à l’arrêt
+- **Q** accélérer · **W** frein léger · **A** frein fort · **Z** reculer lorsque presque à l’arrêt
 - **← / →** tourner · **C** caméra poursuite/embarquée
 - **P / Échap** pause/reprise · **R** replacer · **M** couper/remettre le son
 
-## Test minimal des entrées
+## Frein léger W
 
-Ouvre **`TEST-CLAVIER.html`** dans Chrome, Firefox ou Safari. Cette page autonome ne charge aucun script externe et ne contient ni jeu, ni canvas, ni WebGL. Clique le grand bouton : il doit devenir vert. Clique ensuite dans le champ de texte et tape **Q** : le caractère doit apparaître.
+Relâche **Q**, maintiens **W** brièvement à l’entrée du virage, puis dirige avec les flèches. W applique **15 % de la commande de frein A** et utilise les mêmes forces par roue et le même transfert de charge : il n’ajoute aucun poids artificiel. **A reste prioritaire** si les deux touches sont enfoncées. W ne fait pas reculer le kart à l’arrêt et le feu arrière s’allume avec W ou A.
 
-- Si le bouton ne change pas et si le champ refuse le texte, les entrées n’atteignent pas le contenu du navigateur.
-- Si ces deux contrôles natifs fonctionnent mais que les compteurs restent à zéro, le problème concerne les écouteurs d’événements.
-- Si tout fonctionne, la page minimale écarte un blocage général du navigateur et permet de comparer avec le jeu.
-
-## Diagnostic clavier temporaire
-
-Cette version est un **outil de diagnostic, pas un correctif**. Son encadré jaune fonctionne indépendamment de l’initialisation du jeu. Clique dans cet encadré, maintiens **Q** pendant deux secondes, puis envoie une capture de toutes les lignes affichées.
-
-- `keydown: 0` : les touches n’atteignent pas la page.
-- `keydown` augmente mais `Q=0` : l’événement arrive, mais sa transmission à Input est bloquée.
-- `Q=1` avec vitesse `000` : la commande arrive ; il faut examiner la boucle de jeu ou la physique.
-- La ligne `Erreurs` et le focus de la page donnent des indices supplémentaires. Contrairement aux tests automatisés, cet encadré observe les événements réels du navigateur sur la machine.
+Dans le scénario comparatif de `light-brake-test.js`, W ajoute **92,4 N** sur l’avant par rapport au simple lâcher de Q, **1,551 m/s²** de ralentissement supplémentaire et réduit le rayon mesuré de **66,2 m à 61,6 m**, sans blocage de roue. Ces valeurs décrivent ce scénario précis, pas tous les virages ni un kart réel mesuré.
 
 ## Physique et limites
 Simulation à pas fixe de 120 Hz, châssis rigide à 3 degrés de liberté et quatre pneus indépendants. Elle inclut transfert de charge avant/arrière et gauche/droite, roue intérieure avec charge minimale, répartition combinée des forces longitudinales et latérales selon la capacité du pneu, direction Ackermann à l’avant, essieu arrière non directeur et aérodynamique estimée. L’inertie de lacet est fixée à 125 kg·m², sans mesure constructeur. Elle n’inclut ni flexion, ni dynamique séparée des roues motrices/embrayage/boîte. Ce sont des paramètres ludiques, pas des données homologuées de kart réel.
 
 Le modèle initial donne environ 0–60 km/h en 6,75 s et 0–100 en 10,31 s dans l’essai de ligne droite du test. Le régime est directement imposé par vitesse de roue et rapport final (aucun embrayage simulé), et le couple moteur initial à bas régime est modeste. Modifier le couple sans essai pilote a dégradé le robot de validation, aussi la courbe originale a été conservée. Le chiffre dépend du protocole (départ arrêté, pas de frein, pleine accélération).
 
-L’affichage comporte des marques de glisse et bouffées de fumée réutilisées en pool lors de dérive arrière. La validation du chrono exige des checkpoints ordonnés dans le sens avant. Les valeurs ne prétendent pas représenter un circuit ou un kart mesuré.
+L’affichage comporte des ombres 2048×2048 concentrées autour du kart, toutes les pièces du kart projetant et recevant les ombres, ainsi que des murs de trois pneus arrondis empilés avec centre creux. Leur face interne reste alignée sur la collision à 8 m. Un feu arrière signale W et A. Les marques de glisse et bouffées de fumée sont réutilisées en pool lors de dérive arrière. La validation du chrono exige des checkpoints ordonnés dans le sens avant. Les valeurs ne prétendent pas représenter un circuit ou un kart mesuré.
 
 ## Tests
 Depuis le répertoire :
@@ -37,15 +26,14 @@ Depuis le répertoire :
 - `node test/sim-test.js`
 - `node test/benchmark.js` (mesure physique uniquement; rasterisation WebGL réelle non mesurée)
 - `node test/game-test.js`, `node test/render-smoke.js`, `node test/wheel-axis-test.js`, `node test/control-assist-test.js`
-- `node test/start-test.js` (démarrage direct, clavier, clic, focus, arrière-plan/premier plan et pannes audio)
+- `node test/light-brake-test.js` (frein W, transfert avant et comparaison de virage)
+- `node test/start-test.js` (clavier, clic, focus et panne audio au démarrage)
 - `node test/sound-test.js` (pannes AudioContext et reprise du contexte)
 - `node test/diagnostics-test.js` (affichage des erreurs JavaScript)
-- `node test/input-diagnostics-test.js` (diagnostic visuel indépendant du jeu)
-- `node test/minimal-input-test.js` (page native autonome sans jeu ni ressource externe)
 - `node test/browser-pause-test.js` (ordre réel des événements clavier)
 - `node test/fps-test.js` (calcul et réinitialisation du compteur FPS)
-- `node test/render-geometry-test.js` (roues, murs, bords et voile de pause dans la scène Three.js)
-- `node test/geometry-cost-test.js` (budget géométrique au démarrage et bordures visibles)
+- `node test/render-geometry-test.js` (roues, pneus empilés, ombres, feu de frein, bords et voile de pause)
+- `node test/geometry-cost-test.js` (budget géométrique et coût instancié des pneus)
 - `node test/game-bot-test.js` (bot prudent dans la vraie boucle de chronométrage)
 
 Le bot de `sim-test.js` est un test de résistance rapide : il franchit la ligne, mais ses tours peuvent être invalidés par les sorties de piste. `game-bot-test.js` utilise un bot plus prudent et exige un tour sans sortie, les 64 checkpoints dans l’ordre et un record persisté.
@@ -54,17 +42,15 @@ Le benchmark historique de rendu Canvas ne mesure plus le rendu Three.js/WebGL; 
 
 ## Démarrage
 
-Le jeu est **actif dès l’ouverture**, sans écran « Prêt à rouler » ni verrou de démarrage. Utilise **Q** pour accélérer et les flèches pour diriger. Clique sur la scène si le clavier ne répond pas : cela donne le focus au canvas et initialise l’audio. Le rendu et le compteur FPS sont effectués avant l’audio : une panne audio désactive seulement le son et ne bloque pas les frames. Les erreurs JavaScript non interceptées sont affichées dans le panneau d’erreur au lieu de laisser un écran silencieux.
-
-Le passage de l’onglet en arrière-plan suspend temporairement le jeu et le son ; le retour au premier plan les réactive sans effacer une pause manuelle. Le chrono ne part pas avec Q : il démarre au franchissement de la ligne de départ, située environ 8 m devant la position initiale.
+Le jeu démarre avec **Q**, une flèche ou un **clic sur le bouton de départ**. Le focus est donné au canvas pour que le clavier suive dans Firefox comme dans les autres navigateurs. Le rendu et le masque du voile sont effectués avant l’audio : une panne audio désactive seulement le son et ne bloque ni le démarrage ni les frames. Les erreurs JavaScript non interceptées sont affichées dans le panneau d’erreur au lieu de laisser un écran silencieux.
 
 ## Démarrage sur machines limitées
 
-Les bordures alternées ne génèrent que leurs segments visibles. `geometry-cost-test.js` vérifie leur présence et impose un budget maximal de 100 000 sommets et 300 000 indices pour toute la scène.
+Les bordures alternées ne génèrent que leurs segments visibles. `geometry-cost-test.js` impose moins de 100 000 sommets et 300 000 indices pour les géométries uniques, ainsi que moins de 2 millions de sommets instanciés et 10 appels de dessin pour les pneus à chaque passe. La version actuelle mesure 1 722 490 sommets de pneus par passe. Le coût réel des ombres et le FPS GPU sur Mac ne sont pas mesurés par ce test.
 
 ## Compteur FPS
 
-Un indicateur discret en haut à gauche affiche les images réellement rendues par seconde, avec une moyenne actualisée toutes les 500 ms. Il affiche `— FPS` pendant la pause ou en arrière-plan et réinitialise sa mesure à la reprise.
+Un indicateur discret en haut à gauche affiche les images réellement rendues par seconde, avec une moyenne actualisée toutes les 500 ms. Il affiche `— FPS` pendant la pause et réinitialise sa mesure à la reprise.
 
 ## Direction et stabilité
 

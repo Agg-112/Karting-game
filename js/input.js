@@ -1,5 +1,5 @@
 // Clavier (disposition AZERTY française, touches lues par leur caractère) :
-// flèches gauche/droite = direction, Q = accélérer, A = freiner, Z = reculer (à l'arrêt).
+// flèches gauche/droite = direction, Q = accélérer, A = freiner fort, W = freiner léger, Z = reculer (à l'arrêt).
 // R = réinitialiser, M = son, P ou Échap = pause.
 var Input = (function () {
   'use strict';
@@ -30,15 +30,10 @@ var Input = (function () {
     keys[norm(e)] = false;
   }
 
-  function onPointerDown() {
-    if (callbacks.onFirstInput) callbacks.onFirstInput();
-  }
-
   function init(cb) {
     callbacks = cb || {};
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('blur', function () { keys = {}; });
   }
 
@@ -46,6 +41,7 @@ var Input = (function () {
     return {
       throttle: keys['q'] ? 1 : 0,
       brake: keys['a'] ? 1 : 0,
+      lightBrake: keys['w'] ? 1 : 0,
       reverse: keys['z'] ? 1 : 0,
       steer: (keys['ArrowLeft'] ? 1 : 0) - (keys['ArrowRight'] ? 1 : 0)
     };

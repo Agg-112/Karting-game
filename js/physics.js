@@ -40,6 +40,7 @@ var Physics = (function () {
     rrRoad: 0.015,
     rrGrass: 0.15,
     brakeMax: 2200,
+    lightBrakeRatio: 0.15,
     yawDamping: 10.0
   };
 
@@ -187,6 +188,7 @@ var Physics = (function () {
       wall: false,
       wheelspin: false,
       locked: false,
+      brakeCommand: 0,
       reverseActive: false,
       wheelLoads: wheelLoads(0, 0, 0, 0),
       wheelOff: [false, false, false, false],
@@ -247,7 +249,11 @@ var Physics = (function () {
     var frontLoad = loads[0] + loads[1];
     var rearLoad = loads[2] + loads[3];
     var totalLoad = frontLoad + rearLoad;
-    var brake = cmd.brake * KART.brakeMax * clamp(planarSpeed / 0.5, 0, 1);
+    var serviceBrake = clamp(cmd.brake || 0, 0, 1);
+    var lightBrake = clamp(cmd.lightBrake || 0, 0, 1);
+    var brakeCommand = Math.max(serviceBrake, lightBrake * KART.lightBrakeRatio);
+    st.brakeCommand = brakeCommand;
+    var brake = brakeCommand * KART.brakeMax * clamp(planarSpeed / 0.5, 0, 1);
     var brakeFront = brake * frontLoad / totalLoad;
     var brakeRear = brake - brakeFront;
 

@@ -42,8 +42,16 @@ scene.traverse(object => {
   for (let i = 0; i < attribute.count; i++) if (Math.abs(attribute.getY(i) - 0.045) > 1e-6) { match = false; break; }
   if (match) alternating.push({ vertices: attribute.count, color: object.material.color.getHexString() });
 });
-const result = { geometries: geometries.size, vertices, indices, approximateMiB: bytes / 1048576, alternating };
+let tireVertices = 0, tireDrawCalls = 0;
+scene.traverse(object => {
+  if (!object.isInstancedMesh || object.name.indexOf('tire-') !== 0) return;
+  tireDrawCalls++;
+  tireVertices += object.count * object.geometry.attributes.position.count;
+});
+const result = { geometries: geometries.size, vertices, indices, approximateMiB: bytes / 1048576, tireVertices, tireDrawCalls, alternating };
 console.log(JSON.stringify(result, null, 2));
+assert(tireDrawCalls > 0 && tireDrawCalls <= 10, 'les pneus doivent rester dans un budget de 10 appels de dessin');
+assert(tireVertices > 0 && tireVertices < 2000000, 'trop de sommets instanciés pour les pneus: ' + tireVertices);
 assert.equal(alternating.length, 2, 'les deux bordures alternées doivent être présentes');
 assert(alternating.every(mesh => mesh.vertices > 1000), 'les bordures alternées ne doivent pas être vides');
 assert(vertices < 100000, 'trop de sommets pour un démarrage fluide sur Mac 8 Go: ' + vertices);
