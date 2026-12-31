@@ -56,6 +56,7 @@ node test/track-test.js
 node test/wheel-axis-test.js
 node test/game-test.js
 node test/control-assist-test.js
+node test/fps-test.js
 node test/browser-pause-test.js
 node test/render-smoke.js
 node test/render-geometry-test.js

@@ -21,12 +21,17 @@ Depuis le répertoire :
 - `node test/benchmark.js` (mesure physique uniquement; rasterisation WebGL réelle non mesurée)
 - `node test/game-test.js`, `node test/render-smoke.js`, `node test/wheel-axis-test.js`, `node test/control-assist-test.js`
 - `node test/browser-pause-test.js` (ordre réel des événements clavier)
+- `node test/fps-test.js` (calcul et réinitialisation du compteur FPS)
 - `node test/render-geometry-test.js` (roues, murs, bords et voile de pause dans la scène Three.js)
 - `node test/game-bot-test.js` (bot prudent dans la vraie boucle de chronométrage)
 
 Le bot de `sim-test.js` est un test de résistance rapide : il franchit la ligne, mais ses tours peuvent être invalidés par les sorties de piste. `game-bot-test.js` utilise un bot plus prudent et exige un tour sans sortie, les 64 checkpoints dans l’ordre et un record persisté.
 
 Le benchmark historique de rendu Canvas ne mesure plus le rendu Three.js/WebGL; `render-smoke.js` vérifie le montage de scène, les roues directrices et la projection gauche dans la caméra avec un WebGL factice, sans rasterisation. Aucun essai visuel navigateur n’est revendiqué.
+
+## Compteur FPS
+
+Un indicateur discret en haut à gauche affiche les images réellement rendues par seconde, avec une moyenne actualisée toutes les 500 ms. Il affiche `— FPS` pendant la pause et réinitialise sa mesure à la reprise.
 
 ## Direction et stabilité
 
