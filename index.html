@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kart Trainer — Nürburgring GP-Strecke</title>
+  <title>Kart Trainer — DIAGNOSTIC CLAVIER</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -19,7 +19,13 @@
     <div class="alert" id="offtrack">HORS PISTE</div><div class="alert" id="invalid">TOUR INVALIDÉ</div>
     <div class="veil" id="paused"><div class="dialog"><div class="kicker">SESSION SUSPENDUE</div><h1>Pause.</h1><p>Le moteur est coupé et le chronomètre arrêté.</p><div class="cta">P OU ÉCHAP POUR REPRENDRE</div></div></div>
   </div><div class="fatal" id="fatal" hidden>WebGL indisponible dans ce navigateur.</div>
+  <div id="input-diagnostics" tabindex="0">
+    <strong>DIAGNOSTIC — CLIQUE ICI PUIS MAINTIENS Q PENDANT 2 SECONDES</strong>
+    <div id="input-diagnostics-data">Diagnostic JavaScript pas encore exécuté.</div>
+    <div>Envoie une capture de cet encadré pour identifier le blocage.</div>
+  </div>
   <script src="js/diagnostics.js"></script>
+  <script src="js/input-diagnostics.js"></script>
   <script src="js/three.min.js"></script>
   <script src="js/track-data.js"></script>
   <script src="js/track.js"></script>

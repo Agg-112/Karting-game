@@ -7,6 +7,15 @@ Jeu de kart 3D autonome, en français, utilisant Three.js r160 inclus localement
 - **← / →** tourner · **C** caméra poursuite/embarquée
 - **P / Échap** pause/reprise · **R** replacer · **M** couper/remettre le son
 
+## Diagnostic clavier temporaire
+
+Cette version est un **outil de diagnostic, pas un correctif**. Son encadré jaune fonctionne indépendamment de l’initialisation du jeu. Clique dans cet encadré, maintiens **Q** pendant deux secondes, puis envoie une capture de toutes les lignes affichées.
+
+- `keydown: 0` : les touches n’atteignent pas la page.
+- `keydown` augmente mais `Q=0` : l’événement arrive, mais sa transmission à Input est bloquée.
+- `Q=1` avec vitesse `000` : la commande arrive ; il faut examiner la boucle de jeu ou la physique.
+- La ligne `Erreurs` et le focus de la page donnent des indices supplémentaires. Contrairement aux tests automatisés, cet encadré observe les événements réels du navigateur sur la machine.
+
 ## Physique et limites
 Simulation à pas fixe de 120 Hz, châssis rigide à 3 degrés de liberté et quatre pneus indépendants. Elle inclut transfert de charge avant/arrière et gauche/droite, roue intérieure avec charge minimale, répartition combinée des forces longitudinales et latérales selon la capacité du pneu, direction Ackermann à l’avant, essieu arrière non directeur et aérodynamique estimée. L’inertie de lacet est fixée à 125 kg·m², sans mesure constructeur. Elle n’inclut ni flexion, ni dynamique séparée des roues motrices/embrayage/boîte. Ce sont des paramètres ludiques, pas des données homologuées de kart réel.
 
@@ -23,6 +32,7 @@ Depuis le répertoire :
 - `node test/start-test.js` (démarrage direct, clavier, clic, focus, arrière-plan/premier plan et pannes audio)
 - `node test/sound-test.js` (pannes AudioContext et reprise du contexte)
 - `node test/diagnostics-test.js` (affichage des erreurs JavaScript)
+- `node test/input-diagnostics-test.js` (diagnostic visuel indépendant du jeu)
 - `node test/browser-pause-test.js` (ordre réel des événements clavier)
 - `node test/fps-test.js` (calcul et réinitialisation du compteur FPS)
 - `node test/render-geometry-test.js` (roues, murs, bords et voile de pause dans la scène Three.js)
