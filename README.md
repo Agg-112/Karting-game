@@ -7,6 +7,14 @@ Jeu de kart 3D autonome, en français, utilisant Three.js r160 inclus localement
 - **← / →** tourner · **C** caméra poursuite/embarquée
 - **P / Échap** pause/reprise · **R** replacer · **M** couper/remettre le son
 
+## Test minimal des entrées
+
+Ouvre **`TEST-CLAVIER.html`** dans Chrome, Firefox ou Safari. Cette page autonome ne charge aucun script externe et ne contient ni jeu, ni canvas, ni WebGL. Clique le grand bouton : il doit devenir vert. Clique ensuite dans le champ de texte et tape **Q** : le caractère doit apparaître.
+
+- Si le bouton ne change pas et si le champ refuse le texte, les entrées n’atteignent pas le contenu du navigateur.
+- Si ces deux contrôles natifs fonctionnent mais que les compteurs restent à zéro, le problème concerne les écouteurs d’événements.
+- Si tout fonctionne, la page minimale écarte un blocage général du navigateur et permet de comparer avec le jeu.
+
 ## Diagnostic clavier temporaire
 
 Cette version est un **outil de diagnostic, pas un correctif**. Son encadré jaune fonctionne indépendamment de l’initialisation du jeu. Clique dans cet encadré, maintiens **Q** pendant deux secondes, puis envoie une capture de toutes les lignes affichées.
@@ -33,6 +41,7 @@ Depuis le répertoire :
 - `node test/sound-test.js` (pannes AudioContext et reprise du contexte)
 - `node test/diagnostics-test.js` (affichage des erreurs JavaScript)
 - `node test/input-diagnostics-test.js` (diagnostic visuel indépendant du jeu)
+- `node test/minimal-input-test.js` (page native autonome sans jeu ni ressource externe)
 - `node test/browser-pause-test.js` (ordre réel des événements clavier)
 - `node test/fps-test.js` (calcul et réinitialisation du compteur FPS)
 - `node test/render-geometry-test.js` (roues, murs, bords et voile de pause dans la scène Three.js)

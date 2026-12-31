@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TEST MINIMAL DES ENTRÉES — sans le jeu</title>
+  <style>
+    html,body{margin:0;min-height:100%;background:#fff;color:#111;font-family:Arial,sans-serif}body{padding:24px}main{max-width:900px;margin:auto}h1{font-size:30px}button{display:block;width:100%;min-height:90px;margin:20px 0;border:3px solid #111;border-radius:8px;background:#eee;color:#111;font-size:24px;font-weight:bold;cursor:pointer}label{display:block;margin-top:24px;font-size:20px;font-weight:bold}input{display:block;width:100%;margin-top:8px;padding:14px;border:3px solid #111;border-radius:6px;font-size:30px;box-sizing:border-box}pre{white-space:pre-wrap;padding:18px;background:#111;color:#fff;font:16px/1.5 monospace}.nativeValue{font-size:22px;margin:12px 0 20px}.note{padding:12px;border-left:5px solid #111;background:#eee;line-height:1.5}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>TEST MINIMAL DES ENTRÉES</h1>
+    <p><strong>Cette page ne contient ni jeu, ni canvas, ni Three.js, ni WebGL, ni script externe.</strong></p>
+    <div class="note">
+      <strong>Fais seulement ces deux essais :</strong>
+      <ol>
+        <li>Clique le grand bouton : il doit devenir vert et afficher « BOUTON NATIF CLIQUÉ ».</li>
+        <li>Clique dans le champ de texte, puis tape Q : le caractère « q » doit apparaître dans le champ.</li>
+      </ol>
+      Envoie ensuite une capture de toute cette page.
+    </div>
+
+    <button id="nativeButton" type="button" onclick="this.textContent='BOUTON NATIF CLIQUÉ';this.style.background='#80ed99';this.style.color='#111';">CLIQUER ICI — TEST DU BOUTON NATIF</button>
+
+    <label for="nativeInput">Champ de texte natif — clique ici puis tape Q</label>
+    <input id="nativeInput" type="text" autocomplete="off" oninput="document.getElementById('nativeValue').textContent=this.value">
+    <div class="nativeValue">Valeur reçue par le champ : <strong id="nativeValue">(vide)</strong></div>
+
+    <pre id="results">Compteurs JavaScript pas encore initialisés.</pre>
+    <p class="note">Si le bouton ne change pas et si le champ refuse le texte, les entrées n’atteignent pas le contenu du navigateur. Si les deux fonctionnent mais que les compteurs restent à zéro, le problème concerne les écouteurs d’événements. Si tout fonctionne, cette page minimale écarte un blocage général du navigateur.</p>
+    <noscript>JavaScript est désactivé : les compteurs ne peuvent pas fonctionner, mais le champ natif doit toujours accepter du texte.</noscript>
+  </main>
+  <script>
+    (function () {
+      'use strict';
+      var buttonClicks = 0, windowClicks = 0, pointerDowns = 0;
+      var keyDowns = 0, keyUps = 0, inputEvents = 0;
+      var lastKey = 'aucune', lastCode = '—';
+      var button = document.getElementById('nativeButton');
+      var input = document.getElementById('nativeInput');
+      var results = document.getElementById('results');
+
+      function refresh() {
+        var active = document.activeElement;
+        results.textContent =
+          'COMPTEURS JAVASCRIPT\n' +
+          'Clics sur le bouton : ' + buttonClicks + '\n' +
+          'Clics reçus par window : ' + windowClicks + '\n' +
+          'pointerdown reçus par window : ' + pointerDowns + '\n' +
+          'keydown : ' + keyDowns + ', keyup : ' + keyUps + '\n' +
+          'Dernière touche : ' + lastKey + ' | code physique : ' + lastCode + '\n' +
+          'Événements input du champ : ' + inputEvents + '\n' +
+          'Focus document : ' + document.hasFocus() + ' | élément actif : ' + (active && (active.id || active.tagName) || 'aucun');
+      }
+
+      button.addEventListener('click', function () { buttonClicks++; refresh(); });
+      input.addEventListener('input', function () { inputEvents++; refresh(); });
+      window.addEventListener('click', function () { windowClicks++; refresh(); }, true);
+      window.addEventListener('pointerdown', function () { pointerDowns++; refresh(); }, true);
+      window.addEventListener('keydown', function (event) {
+        keyDowns++;
+        lastKey = String(event.key || 'undefined');
+        lastCode = String(event.code || 'absent');
+        refresh();
+      }, true);
+      window.addEventListener('keyup', function (event) {
+        keyUps++;
+        lastKey = String(event.key || 'undefined');
+        lastCode = String(event.code || 'absent');
+        refresh();
+      }, true);
+      refresh();
+    })();
+  </script>
+</body>
+</html>
