@@ -1,0 +1,51 @@
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const root = path.join(__dirname, '..');
+const elements = {};
+const ctx = new Proxy({}, { get(o, k) { if (!(k in o)) o[k] = () => {}; return o[k]; }, set(o, k, v) { o[k] = v; return true; } });
+const box = { console, innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1,
+  window: { innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, addEventListener() {} },
+  document: { getElementById(id) { return elements[id] || (elements[id] = { hidden: true, style: {}, classList: { toggle() {} }, textContent: '', width: 348, height: 234, getContext() { return ctx; } }); } } };
+vm.createContext(box);
+for (const file of ['three.min.js', 'track-data.js', 'track.js', 'physics.js', 'render.js']) {
+  vm.runInContext(fs.readFileSync(path.join(root, 'js', file), 'utf8'), box, { filename: file });
+}
+let scene;
+box.THREE.WebGLRenderer = class { constructor() { this.shadowMap = {}; } setPixelRatio() {} setSize() {} render(value) { scene = value; } };
+box.Render.init({});
+const track = box.Track.build();
+box.Render.build(track);
+box.Render.makeKart();
+const st = box.Physics.createState(track, 10, 0);
+box.Render.render(st, track, { lap: 1, time: 0, last: null, best: null, invalid: false, started: true }, 1 / 60, { paused: false, started: true, track });
+const geometries = new Set();
+scene.traverse(object => { if (object.geometry) geometries.add(object.geometry); });
+let vertices = 0, indices = 0, bytes = 0;
+for (const geometry of geometries) {
+  for (const name of Object.keys(geometry.attributes)) {
+    const attribute = geometry.attributes[name];
+    bytes += attribute.array.byteLength;
+    if (name === 'position') vertices += attribute.count;
+  }
+  if (geometry.index) {
+    indices += geometry.index.count;
+    bytes += geometry.index.array.byteLength;
+  }
+}
+const alternating = [];
+scene.traverse(object => {
+  const attribute = object.geometry && object.geometry.attributes.position;
+  if (!attribute || !attribute.count) return;
+  let match = true;
+  for (let i = 0; i < attribute.count; i++) if (Math.abs(attribute.getY(i) - 0.045) > 1e-6) { match = false; break; }
+  if (match) alternating.push({ vertices: attribute.count, color: object.material.color.getHexString() });
+});
+const result = { geometries: geometries.size, vertices, indices, approximateMiB: bytes / 1048576, alternating };
+console.log(JSON.stringify(result, null, 2));
+assert.equal(alternating.length, 2, 'les deux bordures alternées doivent être présentes');
+assert(alternating.every(mesh => mesh.vertices > 1000), 'les bordures alternées ne doivent pas être vides');
+assert(vertices < 100000, 'trop de sommets pour un démarrage fluide sur Mac 8 Go: ' + vertices);
+assert(indices < 300000, 'trop d’indices pour un démarrage fluide sur Mac 8 Go: ' + indices);
+console.log('PASS coût géométrique borné pour le démarrage sur Mac 8 Go');

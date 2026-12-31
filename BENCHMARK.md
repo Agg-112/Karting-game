@@ -49,6 +49,15 @@ Cette réduction artificielle de la réponse n’est pas une validation de réal
 
 Les régressions sont couvertes par `browser-pause-test.js`, `render-geometry-test.js` et `game-bot-test.js`.
 
+## Coût géométrique au démarrage
+
+| Version | Sommets | Indices | Tampons approximatifs |
+|---|---:|---:|---:|
+| Avant correction | 5 318 115 | 15 938 634 | 182,47 Mio |
+| Après correction | 19 787 | 46 758 | 0,55 Mio |
+
+Les bordures alternées sont désormais générées uniquement sur leurs segments visibles, au lieu de reconstruire toute la piste pour chaque bloc. `geometry-cost-test.js` vérifie aussi la présence des deux bordures de 4 116 sommets chacune et impose moins de 100 000 sommets et 300 000 indices pour toute la scène. Cette réduction d’environ 99,7 % corrige une cause probable de blocage initial sur Mac 8 Go, sans remplacer un essai dans un vrai navigateur.
+
 ## Reproduire
 
 ```bash
@@ -60,6 +69,7 @@ node test/fps-test.js
 node test/browser-pause-test.js
 node test/render-smoke.js
 node test/render-geometry-test.js
+node test/geometry-cost-test.js
 node test/game-bot-test.js
 node test/sim-test.js
 node test/benchmark.js

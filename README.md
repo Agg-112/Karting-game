@@ -23,11 +23,16 @@ Depuis le répertoire :
 - `node test/browser-pause-test.js` (ordre réel des événements clavier)
 - `node test/fps-test.js` (calcul et réinitialisation du compteur FPS)
 - `node test/render-geometry-test.js` (roues, murs, bords et voile de pause dans la scène Three.js)
+- `node test/geometry-cost-test.js` (budget géométrique au démarrage et bordures visibles)
 - `node test/game-bot-test.js` (bot prudent dans la vraie boucle de chronométrage)
 
 Le bot de `sim-test.js` est un test de résistance rapide : il franchit la ligne, mais ses tours peuvent être invalidés par les sorties de piste. `game-bot-test.js` utilise un bot plus prudent et exige un tour sans sortie, les 64 checkpoints dans l’ordre et un record persisté.
 
 Le benchmark historique de rendu Canvas ne mesure plus le rendu Three.js/WebGL; `render-smoke.js` vérifie le montage de scène, les roues directrices et la projection gauche dans la caméra avec un WebGL factice, sans rasterisation. Aucun essai visuel navigateur n’est revendiqué.
+
+## Démarrage sur machines limitées
+
+Les bordures alternées ne génèrent que leurs segments visibles. `geometry-cost-test.js` vérifie leur présence et impose un budget maximal de 100 000 sommets et 300 000 indices pour toute la scène.
 
 ## Compteur FPS
 
