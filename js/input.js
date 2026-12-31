@@ -30,10 +30,15 @@ var Input = (function () {
     keys[norm(e)] = false;
   }
 
+  function onPointerDown() {
+    if (callbacks.onFirstInput) callbacks.onFirstInput();
+  }
+
   function init(cb) {
     callbacks = cb || {};
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('blur', function () { keys = {}; });
   }
 

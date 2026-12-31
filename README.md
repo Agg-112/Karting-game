@@ -20,7 +20,7 @@ Depuis le répertoire :
 - `node test/sim-test.js`
 - `node test/benchmark.js` (mesure physique uniquement; rasterisation WebGL réelle non mesurée)
 - `node test/game-test.js`, `node test/render-smoke.js`, `node test/wheel-axis-test.js`, `node test/control-assist-test.js`
-- `node test/start-test.js` (clavier, clic, focus et panne audio au démarrage)
+- `node test/start-test.js` (démarrage direct, clavier, clic, focus et pannes audio)
 - `node test/sound-test.js` (pannes AudioContext et reprise du contexte)
 - `node test/diagnostics-test.js` (affichage des erreurs JavaScript)
 - `node test/browser-pause-test.js` (ordre réel des événements clavier)
@@ -35,7 +35,7 @@ Le benchmark historique de rendu Canvas ne mesure plus le rendu Three.js/WebGL; 
 
 ## Démarrage
 
-Le jeu démarre avec **Q**, une flèche ou un **clic sur le bouton de départ**. Le focus est donné au canvas pour que le clavier suive dans Firefox comme dans les autres navigateurs. Le rendu et le masque du voile sont effectués avant l’audio : une panne audio désactive seulement le son et ne bloque ni le démarrage ni les frames. Les erreurs JavaScript non interceptées sont affichées dans le panneau d’erreur au lieu de laisser un écran silencieux.
+Le jeu est **actif dès l’ouverture**, sans écran « Prêt à rouler » ni verrou de démarrage. Utilise **Q** pour accélérer et les flèches pour diriger. Clique sur la scène si le clavier ne répond pas : cela donne le focus au canvas et initialise l’audio. Le rendu et le compteur FPS sont effectués avant l’audio : une panne audio désactive seulement le son et ne bloque pas les frames. Les erreurs JavaScript non interceptées sont affichées dans le panneau d’erreur au lieu de laisser un écran silencieux.
 
 ## Démarrage sur machines limitées
 
