@@ -7,6 +7,26 @@ var Render = (function () {
   function mat(color, roughness){return new T.MeshStandardMaterial({color:color, roughness:roughness===undefined?.82:roughness});}
   function vec(p,y){return new T.Vector3(p.x,y,-p.y);}
   function mesh(geo, material, parent, x,y,z){var m=new T.Mesh(geo,material);m.position.set(x||0,y||0,z||0);parent.add(m);return m;}
+  function configureTexture(texture, repeat){
+    texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.repeat.set(repeat,repeat);texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;texture.generateMipmaps=true;texture.anisotropy=4;texture.needsUpdate=true;return texture;
+  }
+  function surfaceTextures(kind){
+    var size=256,data=new Uint8Array(size*size*4),seed=kind==='grass'?9187:(kind==='rubber'?771:12345);
+    function random(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
+    function byte(value){return Math.max(0,Math.min(255,Math.round(value)));}
+    for(var y=0;y<size;y++)for(var x=0;x<size;x++){
+      var i=(y*size+x)*4,grain=(random()-.5)*(kind==='grass'?46:(kind==='rubber'?14:36)),speck=random()>(kind==='grass'?.965:.985)?24:0;
+      if(kind==='grass'){data[i]=byte(64+grain*.42+speck*.3);data[i+1]=byte(116+grain+speck);data[i+2]=byte(50+grain*.35+speck*.25);}
+      else if(kind==='rubber'){data[i]=data[i+1]=data[i+2]=byte(24+grain+speck*.25);}
+      else{var value=64+grain+speck;data[i]=byte(value-4);data[i+1]=byte(value-2);data[i+2]=byte(value);}
+      data[i+3]=255;
+    }
+    var map=configureTexture(new T.DataTexture(data,size,size,T.RGBAFormat),1),bump=configureTexture(new T.DataTexture(data,size,size,T.RGBAFormat),1);
+    map.colorSpace=T.SRGBColorSpace;bump.colorSpace=T.NoColorSpace;map.needsUpdate=bump.needsUpdate=true;return{map:map,bump:bump};
+  }
+  function cloneSurface(textures, repeat){
+    var map=configureTexture(textures.map.clone(),repeat),bump=configureTexture(textures.bump.clone(),repeat);map.needsUpdate=bump.needsUpdate=true;return{map:map,bump:bump};
+  }
   function init(el){
     T=THREE;camPos=new T.Vector3();lookPos=new T.Vector3(); canvas=el; hud=document.getElementById('hud'); minimap=document.getElementById('map');ctxMini=minimap.getContext('2d');
     try {renderer=new T.WebGLRenderer({canvas:el,antialias:true,alpha:false,powerPreference:'high-performance'});} catch(e){document.getElementById('fatal').hidden=false;throw e;}
@@ -16,24 +36,60 @@ var Render = (function () {
     scene=new T.Scene();scene.background=new T.Color('#a8d9ed');scene.fog=new T.Fog('#a8d9ed',170,430);
     camera=new T.PerspectiveCamera(66,innerWidth/innerHeight,.1,700);
     scene.add(new T.HemisphereLight(0xe6f4ff,0x556346,1.55));
-    sun=new T.DirectionalLight(0xffedcf,3.2);sun.position.set(-45,90,55);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-45;sun.shadow.camera.right=45;sun.shadow.camera.top=45;sun.shadow.camera.bottom=-45;sun.shadow.camera.near=1;sun.shadow.camera.far=260;sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun);scene.add(sun.target);
+    sun=new T.DirectionalLight(0xffedcf,3.2);sun.position.set(-45,90,55);sun.castShadow=true;sun.shadow.mapSize.set(3072,3072);sun.shadow.camera.left=-60;sun.shadow.camera.right=60;sun.shadow.camera.top=60;sun.shadow.camera.bottom=-60;sun.shadow.camera.near=1;sun.shadow.camera.far=260;sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun);scene.add(sun.target);
     window.addEventListener('resize',resize);
   }
   function resize(){if(!renderer)return;renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
   function makeTrack(track){
     trackGroup=new T.Group();scene.add(trackGroup);
-    var grass=mesh(new T.PlaneGeometry(2600,2600),mat('#467c3c'),trackGroup,0,-.12,0);grass.rotation.x=-Math.PI/2;grass.receiveShadow=true;
-    var asphalt=mat('#34383a'), curbA=mat('#e7e4d9'),curbR=mat('#d94a3d'),white=mat('#f2eee1');
+    var grassSurfaces=surfaceTextures('grass'),grassMaterial=new T.MeshStandardMaterial({color:'#ffffff',map:grassSurfaces.map,bumpMap:grassSurfaces.bump,bumpScale:.035,roughness:1});
+    configureTexture(grassMaterial.map,520);configureTexture(grassMaterial.bumpMap,520);
+    var grass=mesh(new T.PlaneGeometry(2600,2600),grassMaterial,trackGroup,0,-.12,0);grass.name='grass-ground';grass.rotation.x=-Math.PI/2;grass.receiveShadow=true;
+    var asphaltSurfaces=surfaceTextures('asphalt'),asphalt=new T.MeshStandardMaterial({color:'#ffffff',map:asphaltSurfaces.map,bumpMap:asphaltSurfaces.bump,bumpScale:.028,roughness:.94});
+    var curbA=mat('#e7e4d9',.72),curbR=mat('#d94a3d',.72),white=mat('#f2eee1',.82);curbA.side=curbR.side=T.DoubleSide;
     var n=track.count, positions=[], indices=[], curbs=[], lines=[];
     function strip(lo,hi,arr,step){for(var i=0;i<=n;i++){var p=track.pointAt(i*track.length/n),lx=-Math.sin(p.heading),ly=Math.cos(p.heading);arr.push(p.x+lx*lo,.025,-p.y-ly*lo,p.x+lx*hi,.025,-p.y-ly*hi);}}
     strip(-track.halfWidth,track.halfWidth,positions);
     for(var j=0;j<n;j++){var a=j*2,b=a+1,c=a+2,d=a+3;indices.push(a,c,b,b,c,d);}
-    var geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();var road=mesh(geo,asphalt,trackGroup);road.receiveShadow=true;
+    var roadUV=[];for(var u=0;u<=n;u++){var v=u*track.length/n/4;roadUV.push(0,v,track.halfWidth*2/4,v);}
+    var geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new T.Float32BufferAttribute(roadUV,2));geo.setIndex(indices);geo.computeVertexNormals();var road=mesh(geo,asphalt,trackGroup);road.name='asphalt';road.receiveShadow=true;
     function band(inner,outer,offset,material){var arr=[],ids=[];for(var i=0;i<=n;i++){var p=track.pointAt(i*track.length/n),lx=-Math.sin(p.heading),ly=Math.cos(p.heading);arr.push(p.x+lx*inner,.04,-p.y-ly*inner,p.x+lx*outer,.04,-p.y-ly*outer);}for(var k=0;k<n;k++){var a=k*2;ids.push(a,a+2,a+1,a+1,a+2,a+3);}var g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(arr,3));g.setIndex(ids);g.computeVertexNormals();mesh(g,material,trackGroup);}
     var curbInner=track.halfWidth-.30,curbOuter=track.halfWidth,lineInner=track.halfWidth-.40,lineOuter=track.halfWidth-.30;
     band(curbInner,curbOuter,0,curbA);band(-curbOuter,-curbInner,0,curbA);
-    function alternatingBands(material,red){var arr=[],ids=[];for(var side of [-1,1]){var inner=side>0?curbInner:-curbOuter,outer=side>0?curbOuter:-curbInner;for(var i=0;i<n;i++){var block=Math.floor((i+.5)*track.length/n/4)%2,active=side>0?block===(red?0:1):block===(red?1:0);if(!active)continue;for(var k=i;k<=i+1;k++){var p=track.pointAt(k*track.length/n),lx=-Math.sin(p.heading),ly=Math.cos(p.heading);arr.push(p.x+lx*inner,.045,-p.y-ly*inner,p.x+lx*outer,.045,-p.y-ly*outer);}var a=arr.length/3-4;ids.push(a,a+2,a+1,a+1,a+2,a+3);}}var g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(arr,3));g.setIndex(ids);g.computeVertexNormals();mesh(g,material,trackGroup);}
+    function alternatingBands(material,red){
+      var arr=[],ids=[];
+      for(var side of [-1,1]){
+        var inner=side*curbInner,outer=side*curbOuter;
+        for(var i=0;i<n;i++){
+          var block=Math.floor((i+.5)*track.length/n/4)%2,active=side>0?block===(red?0:1):block===(red?1:0);if(!active)continue;
+          for(var k=i;k<=i+1;k++){
+            var p=track.pointAt(k*track.length/n),lx=-Math.sin(p.heading),ly=Math.cos(p.heading),cross=[[inner,.04],[inner,.085],[outer,.085],[outer,.04]];
+            for(var j=0;j<4;j++)arr.push(p.x+lx*cross[j][0],cross[j][1],-p.y-ly*cross[j][0]);
+          }
+          var base=arr.length/3-8;for(var j=0;j<3;j++){var a=base+j,b=base+j+1,c=base+4+j,d=base+4+j+1;ids.push(a,c,b,b,c,d);}
+        }
+      }
+      var g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(arr,3));g.setIndex(ids);g.computeVertexNormals();var curb=mesh(g,material,trackGroup);curb.name='curb-alternating';curb.castShadow=true;curb.receiveShadow=true;
+    }
     alternatingBands(curbR,true);alternatingBands(curbA,false);
+    function runoffBands(material,parity){
+      var arr=[],uv=[],ids=[];
+      for(var side of [-1,1]){
+        var inner=side*track.halfWidth,outer=side*track.wallDist;
+        for(var i=0;i<n;i++){
+          var block=Math.floor((i+.5)*track.length/n/8)%2,active=side>0?block===parity:block!==parity;if(!active)continue;
+          for(var k=i;k<=i+1;k++){
+            var s=k*track.length/n,p=track.pointAt(s),lx=-Math.sin(p.heading),ly=Math.cos(p.heading);
+            arr.push(p.x+lx*inner,.008,-p.y-ly*inner,p.x+lx*outer,.008,-p.y-ly*outer);uv.push(Math.abs(inner)/5,s/5,Math.abs(outer)/5,s/5);
+          }
+          var a=arr.length/3-4;ids.push(a,a+2,a+1,a+1,a+2,a+3);
+        }
+      }
+      var g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(arr,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ids);g.computeVertexNormals();var runoff=mesh(g,material,trackGroup);runoff.name='runoff-alternating';runoff.receiveShadow=true;
+    }
+    var runoffA=cloneSurface(grassSurfaces,1),runoffB=cloneSurface(grassSurfaces,1);
+    runoffBands(new T.MeshStandardMaterial({color:'#ffffff',map:runoffA.map,bumpMap:runoffA.bump,bumpScale:.025,roughness:1,side:T.DoubleSide}),0);
+    runoffBands(new T.MeshStandardMaterial({color:'#c8d6b8',map:runoffB.map,bumpMap:runoffB.bump,bumpScale:.025,roughness:1,side:T.DoubleSide}),1);
     band(lineInner,lineOuter,0,white);band(-lineOuter,-lineInner,0,white);
     // Mur de pneus procédural, instancing léger.
     var tube=track.tireHeight/6;
@@ -51,9 +107,31 @@ var Render = (function () {
     var start=track.pointAt(0), leftX=-Math.sin(start.heading),leftY=Math.cos(start.heading);
     for(var c=0;c<12;c++){var a=-track.halfWidth+c*2*track.halfWidth/12,b=a+2*track.halfWidth/12;var pa=[start.x+leftX*a,.052,-start.y-leftY*a],pb=[start.x+leftX*b,.052,-start.y-leftY*b];var tangent=track.pointAt(.9);var dx=tangent.x-start.x,dz=-(tangent.y-start.y);var shape=new T.BufferGeometry();shape.setAttribute('position',new T.Float32BufferAttribute([...pa,...pb,pa[0]+dx,.052,pa[2]+dz,pb[0]+dx,.052,pb[2]+dz],3));shape.setIndex([0,2,1,1,2,3]);shape.computeVertexNormals();mesh(shape,mat(c%2?'#222426':'#faf8ed'),trackGroup);}
     // Arbres instanciés déterministes dans le paysage — localisés selon la piste, jamais caméra.
-    var trunkG=new T.CylinderGeometry(.16,.24,2.2,7),leafG=new T.ConeGeometry(1.25,3.2,8), trunkM=mat('#664b35'),leafM=mat('#2f6339'),trunks=new T.InstancedMesh(trunkG,trunkM,track.count*2),leaves=new T.InstancedMesh(leafG,leafM,track.count*2);var ti=0;
-    for(var z=0;z<track.length;z+=13){var pp=track.pointAt(z),lx=-Math.sin(pp.heading),ly=Math.cos(pp.heading);for(var side of [-1,1]){var offset=11+((Math.floor(z/13)*17)%10);dummy.position.set(pp.x+lx*side*offset,1.1,-(pp.y+ly*side*offset));dummy.scale.setScalar(.72+((Math.floor(z)+side*7)%5)*.11);dummy.rotation.set(0,((z*13)%6),0);dummy.updateMatrix();trunks.setMatrixAt(ti,dummy.matrix);dummy.position.y+=2.4;dummy.scale.multiplyScalar(1.25);dummy.updateMatrix();leaves.setMatrixAt(ti++,dummy.matrix);}}
-    trunks.count=leaves.count=ti;trunks.castShadow=leaves.castShadow=true;trackGroup.add(trunks,leaves);
+    var trunkG=new T.CylinderGeometry(.13,.23,2.5,10,3),trunkM=mat('#5a3d2c',.95);
+    var coneGeos=[new T.ConeGeometry(1.45,2.1,16,2),new T.ConeGeometry(1.18,1.9,16,2),new T.ConeGeometry(.90,1.7,16,2),new T.ConeGeometry(.58,1.4,16,2)];
+    var crownGeos=[new T.IcosahedronGeometry(1.15,1),new T.IcosahedronGeometry(.95,1),new T.IcosahedronGeometry(.78,1)];
+    var treeCapacity=Math.ceil(track.length/13)*2+2;
+    function treeInstance(geo,material,name){var im=new T.InstancedMesh(geo,material,treeCapacity);im.name=name;im.castShadow=true;im.receiveShadow=true;trackGroup.add(im);return im;}
+    var trunks=treeInstance(trunkG,trunkM,'tree-trunk');
+    var conifers=coneGeos.map(function(g){return treeInstance(g,new T.MeshStandardMaterial({color:'#ffffff',roughness:.92}),'tree-conifer');});
+    var crowns=crownGeos.map(function(g){return treeInstance(g,new T.MeshStandardMaterial({color:'#ffffff',roughness:.90}),'tree-crown');});
+    var trunkCount=0,coniferCounts=[0,0,0,0],crownCounts=[0,0,0],palette=['#214f2d','#2f6338','#3d7240','#274f31','#4a7c45'].map(function(c){return new T.Color(c);});
+    for(var z=0;z<track.length;z+=13){
+      var pp=track.pointAt(z),lx=-Math.sin(pp.heading),ly=Math.cos(pp.heading),row=Math.floor(z/13);
+      for(var side of [-1,1]){
+        var sideIndex=side>0?1:0,offset=12+((row*17+sideIndex*3)%12),scale=.78+((row*7+sideIndex*2)%6)*.07,bx=pp.x+lx*side*offset,bz=-(pp.y+ly*side*offset),broad=(row*2+sideIndex)%5===0;
+        dummy.rotation.set(0,(row*13+sideIndex)%6,0);dummy.scale.setScalar(scale);dummy.position.set(bx,1.25*scale,bz);dummy.updateMatrix();trunks.setMatrixAt(trunkCount++,dummy.matrix);
+        if(broad){
+          var crownOffsets=[[.35,3.0,0],[-.45,3.55,.25],[.15,4.15,-.2]];
+          for(var level=0;level<3;level++){var co=crownOffsets[level];dummy.position.set(bx+co[0]*scale,co[1]*scale,bz+co[2]*scale);dummy.updateMatrix();var ci=crownCounts[level]++;crowns[level].setMatrixAt(ci,dummy.matrix);crowns[level].setColorAt(ci,palette[(row+level+sideIndex)%palette.length]);}
+        }else{
+          var heights=[2.2,3.25,4.15,4.95];
+          for(var level=0;level<4;level++){dummy.position.set(bx,heights[level]*scale,bz);dummy.updateMatrix();var ci=coniferCounts[level]++;conifers[level].setMatrixAt(ci,dummy.matrix);conifers[level].setColorAt(ci,palette[(row+level+sideIndex)%palette.length]);}
+        }
+      }
+    }
+    function finishTree(im,count){im.count=count;im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;im.computeBoundingSphere();}
+    finishTree(trunks,trunkCount);conifers.forEach(function(im,i){finishTree(im,coniferCounts[i]);});crowns.forEach(function(im,i){finishTree(im,crownCounts[i]);});
     // Tribunes près de la ligne, géométrie statique simple.
     for(var side of [-1,1]){var p=track.pointAt(28),lx=-Math.sin(p.heading),ly=Math.cos(p.heading),x=p.x+lx*side*13,z=-(p.y+ly*side*13);var stand=mesh(new T.BoxGeometry(19,3.3,5),mat('#65717a'),trackGroup,x,1.7,z);stand.rotation.y=-p.heading;stand.castShadow=true;for(var r=0;r<3;r++){var bench=mesh(new T.BoxGeometry(17,.18,.7),mat(['#d8aa50','#e2e0d7','#456e91'][r]),trackGroup,x,.8+r*.68,z-side*(r*.65));bench.rotation.y=-p.heading;}}
     trackGroup.traverse(function(o){if(o.isMesh)o.receiveShadow=true;});

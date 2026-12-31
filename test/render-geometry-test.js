@@ -140,7 +140,7 @@ const sun = lights[0];
 const shadowTargetError = sun ? Math.hypot(sun.target.position.x - st.x, sun.target.position.z + st.y) : Infinity;
 const shadowPositionOk = sun && Math.abs(sun.position.x - (st.x - 45)) < 1e-6 && Math.abs(sun.position.z - (-st.y + 55)) < 1e-6;
 check('soleil et cible d’ombre suivent le kart', lights.length === 1 && shadowTargetError < 1e-6 && shadowPositionOk, 'erreur cible ' + shadowTargetError);
-check('ombres nettes concentrées autour du kart', sun && sun.shadow.mapSize.x >= 2048 && sun.shadow.mapSize.y >= 2048 && sun.shadow.camera.left === -45 && sun.shadow.camera.right === 45 && sun.shadow.camera.top === 45 && sun.shadow.camera.bottom === -45 && sun.shadow.camera.near === 1 && sun.shadow.camera.far === 260 && sun.shadow.normalBias > 0);
+check('ombres nettes concentrées autour du kart', sun && sun.shadow.mapSize.x >= 3072 && sun.shadow.mapSize.y >= 3072 && sun.shadow.camera.left === -60 && sun.shadow.camera.right === 60 && sun.shadow.camera.top === 60 && sun.shadow.camera.bottom === -60 && sun.shadow.camera.near === 1 && sun.shadow.camera.far === 260 && sun.shadow.normalBias > 0);
 const kartGroup = groups.find(g => g.children.some(c => Math.abs(c.position.y - 1.12) < 1e-9));
 const kartMeshes = [];
 if (kartGroup) kartGroup.traverse(o => { if (o.isMesh) kartMeshes.push(o); });

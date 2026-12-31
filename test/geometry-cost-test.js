@@ -36,11 +36,9 @@ for (const geometry of geometries) {
 }
 const alternating = [];
 scene.traverse(object => {
+  if (object.name !== 'curb-alternating') return;
   const attribute = object.geometry && object.geometry.attributes.position;
-  if (!attribute || !attribute.count) return;
-  let match = true;
-  for (let i = 0; i < attribute.count; i++) if (Math.abs(attribute.getY(i) - 0.045) > 1e-6) { match = false; break; }
-  if (match) alternating.push({ vertices: attribute.count, color: object.material.color.getHexString() });
+  if (attribute && attribute.count) alternating.push({ vertices: attribute.count, color: object.material.color.getHexString() });
 });
 let tireVertices = 0, tireDrawCalls = 0;
 scene.traverse(object => {
@@ -48,8 +46,16 @@ scene.traverse(object => {
   tireDrawCalls++;
   tireVertices += object.count * object.geometry.attributes.position.count;
 });
-const result = { geometries: geometries.size, vertices, indices, approximateMiB: bytes / 1048576, tireVertices, tireDrawCalls, alternating };
+let treeVertices = 0, treeDrawCalls = 0;
+scene.traverse(object => {
+  if (!object.isInstancedMesh || object.name.indexOf('tree-') !== 0) return;
+  treeDrawCalls++;
+  treeVertices += object.count * object.geometry.attributes.position.count;
+});
+const result = { geometries: geometries.size, vertices, indices, approximateMiB: bytes / 1048576, tireVertices, tireDrawCalls, treeVertices, treeDrawCalls, alternating };
 console.log(JSON.stringify(result, null, 2));
+assert(treeDrawCalls > 0 && treeDrawCalls <= 10, 'les arbres doivent rester dans un budget de 10 appels de dessin');
+assert(treeVertices > 0 && treeVertices < 1000000, 'trop de sommets instanciés pour les arbres: ' + treeVertices);
 assert(tireDrawCalls > 0 && tireDrawCalls <= 10, 'les pneus doivent rester dans un budget de 10 appels de dessin');
 assert(tireVertices > 0 && tireVertices < 2000000, 'trop de sommets instanciés pour les pneus: ' + tireVertices);
 assert.equal(alternating.length, 2, 'les deux bordures alternées doivent être présentes');
