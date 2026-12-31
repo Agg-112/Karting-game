@@ -14,7 +14,7 @@ Protocole : `node test/benchmark.js`, 72 000 pas à 120 Hz, soit 600 secondes si
 - Bot de résistance : 1 tour franchi, vitesse maximale 65,9 km/h, 24,4 s avec les quatre roues dehors, 51,4 s avec au moins une roue dehors et 49 pas de contact mural.
 - Toutes les valeurs sont finies dans les trois exécutions ; le déplacement latéral reste borné à 8 m.
 
-Ces mesures ne comprennent pas le rendu WebGL et ne garantissent pas les FPS sur un MacBook Air M4.
+Ces mesures ne comprennent pas le rendu WebGL et ne garantissent pas les FPS sur un MacBook Air M2 avec 8 Go de RAM.
 
 ## Bots et validation du chronométrage
 
@@ -53,6 +53,8 @@ Les régressions sont couvertes par `browser-pause-test.js`, `render-geometry-te
 
 `start-test.js` compare l’ancienne version `56bb73c` à la version sans écran de démarrage : l’ancienne échoue à sept contrôles de démarrage direct, la nouvelle les passe tous. Le jeu est actif dès la première frame, le canvas reçoit le focus à l’initialisation et un `pointerdown` sur la scène initialise l’audio. Les contrôles Q avec audio bloqué, transmission à la physique et panne de `Sound.update()` passent également : le rendu et le compteur FPS sont effectués avant l’audio, et toute erreur audio désactive seulement le son. `sound-test.js` valide le correctif de Claude sur le constructeur AudioContext, les oscillateurs, les paramètres et la reprise du contexte. `diagnostics-test.js` vérifie l’affichage des erreurs JavaScript. Aucun navigateur réel n’est disponible dans le sandbox : ces tests simulent le DOM et les événements, ils ne remplacent pas un essai Firefox ou Safari sur Mac.
 
+Un scénario A/B reproduit ensuite le blocage de Q après `visibilitychange` : avant correction, le passage en arrière-plan puis au premier plan laissait le jeu en pause, Q n’atteignait pas la physique et le son ne reprenait pas. Après correction, l’arrière-plan suspend seulement temporairement la boucle ; le retour au premier plan réinitialise le delta de temps, réactive le rendu et le son, et Q accélère de nouveau. `browser-pause-test.js` vérifie aussi qu’une pause manuelle avec P est préservée. Les 15 scripts de validation passent après ce correctif. Le benchmark physique exécuté lors de la validation finale mesure 0,003360 ms/pas en moyenne, 0,005735 ms au 95e percentile et 0,006719 ms par image à 60 fps, soit environ 0,0403 % d’un cœur ; il ne mesure toujours pas le GPU.
+
 ## Coût géométrique au démarrage
 
 | Version | Sommets | Indices | Tampons approximatifs |
@@ -84,4 +86,4 @@ node test/benchmark.js
 
 ## Limites et choix à valider
 
-La physique reste une estimation ludique à trois degrés de liberté, pas un jumeau numérique homologué. Le vrai Nürburgring, le rendu Three.js, les arbres, les tribunes, les fumées et la caméra embarquée sont des changements de périmètre par rapport à la demande initiale de circuit inventé et de décor minimal. Ils n’ont pas été supprimés pendant les corrections et doivent faire l’objet d’une validation utilisateur. Un essai visuel et de performance dans Safari ou Chrome sur Mac reste nécessaire.
+La physique reste une estimation ludique à trois degrés de liberté, pas un jumeau numérique homologué. Le vrai Nürburgring, le rendu Three.js, les arbres, les tribunes, les fumées et la caméra embarquée sont des changements de périmètre par rapport à la demande initiale de circuit inventé et de décor minimal. Ils n’ont pas été supprimés pendant les corrections et doivent faire l’objet d’une validation utilisateur. Un essai visuel et de performance dans Firefox ou Safari sur Mac reste nécessaire.

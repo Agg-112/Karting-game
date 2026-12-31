@@ -20,7 +20,7 @@ Depuis le répertoire :
 - `node test/sim-test.js`
 - `node test/benchmark.js` (mesure physique uniquement; rasterisation WebGL réelle non mesurée)
 - `node test/game-test.js`, `node test/render-smoke.js`, `node test/wheel-axis-test.js`, `node test/control-assist-test.js`
-- `node test/start-test.js` (démarrage direct, clavier, clic, focus et pannes audio)
+- `node test/start-test.js` (démarrage direct, clavier, clic, focus, arrière-plan/premier plan et pannes audio)
 - `node test/sound-test.js` (pannes AudioContext et reprise du contexte)
 - `node test/diagnostics-test.js` (affichage des erreurs JavaScript)
 - `node test/browser-pause-test.js` (ordre réel des événements clavier)
@@ -37,13 +37,15 @@ Le benchmark historique de rendu Canvas ne mesure plus le rendu Three.js/WebGL; 
 
 Le jeu est **actif dès l’ouverture**, sans écran « Prêt à rouler » ni verrou de démarrage. Utilise **Q** pour accélérer et les flèches pour diriger. Clique sur la scène si le clavier ne répond pas : cela donne le focus au canvas et initialise l’audio. Le rendu et le compteur FPS sont effectués avant l’audio : une panne audio désactive seulement le son et ne bloque pas les frames. Les erreurs JavaScript non interceptées sont affichées dans le panneau d’erreur au lieu de laisser un écran silencieux.
 
+Le passage de l’onglet en arrière-plan suspend temporairement le jeu et le son ; le retour au premier plan les réactive sans effacer une pause manuelle. Le chrono ne part pas avec Q : il démarre au franchissement de la ligne de départ, située environ 8 m devant la position initiale.
+
 ## Démarrage sur machines limitées
 
 Les bordures alternées ne génèrent que leurs segments visibles. `geometry-cost-test.js` vérifie leur présence et impose un budget maximal de 100 000 sommets et 300 000 indices pour toute la scène.
 
 ## Compteur FPS
 
-Un indicateur discret en haut à gauche affiche les images réellement rendues par seconde, avec une moyenne actualisée toutes les 500 ms. Il affiche `— FPS` pendant la pause et réinitialise sa mesure à la reprise.
+Un indicateur discret en haut à gauche affiche les images réellement rendues par seconde, avec une moyenne actualisée toutes les 500 ms. Il affiche `— FPS` pendant la pause ou en arrière-plan et réinitialise sa mesure à la reprise.
 
 ## Direction et stabilité
 

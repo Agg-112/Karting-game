@@ -18,6 +18,7 @@ function createHarness(audioError, updateError) {
   const track = { length: 100, count: 100, segment: 1, halfWidth: 4, wallDist: 6,
     pointAt(s) { return { x: s, y: 0, heading: 0 }; } };
   let renderedStarted = null, renderCount = 0, lastThrottle = null, audioCalls = 0, audioReady = false;
+  const pauseStates = [];
   const physics = {
     createState(_track, s) { return { x: s, y: 0, heading: 0, u: 0, v: 0, r: 0, steer: 0, rpm: 2400, s, lateral: 0, allWheelsOff: false, offTrack: false, wheelOff: [false, false, false, false], wheelSlip: [0, 0, 0, 0] }; },
     step(st, cmd) { lastThrottle = cmd.throttle; }
@@ -31,7 +32,7 @@ function createHarness(audioError, updateError) {
     localStorage: { getItem: () => null, setItem() {} },
     Render: { init() {}, build() {}, makeKart() {}, setPaused() {}, toggleCamera() {},
       render(st, tr, timing, dt, opts) { renderedStarted = opts.started; renderCount++; } },
-    Sound: { ensure() { audioCalls++; audioReady = true; if (audioError) throw new Error('Audio bloqué'); }, update() { if (audioReady && updateError) throw new Error('Update audio bloqué'); }, setPaused() {}, toggleMute() {} }
+    Sound: { ensure() { audioCalls++; audioReady = true; if (audioError) throw new Error('Audio bloqué'); }, update() { if (audioReady && updateError) throw new Error('Update audio bloqué'); }, setPaused(value) { pauseStates.push(value); }, toggleMute() {} }
   };
   vm.createContext(box);
   for (const file of ['input.js', 'game.js']) vm.runInContext(fs.readFileSync(path.join(root, 'js', file), 'utf8'), box, { filename: file });
@@ -47,10 +48,12 @@ function createHarness(audioError, updateError) {
     },
     keyUp(key) { fire('window', 'keyup', { key }); },
     pointerDown() { fire('window', 'pointerdown', {}); },
+    visibility(hidden) { box.document.hidden = hidden; fire('document', 'visibilitychange', {}); },
     getStarted() { return renderedStarted; },
     getThrottle() { return lastThrottle; },
     getAudioCalls() { return audioCalls; },
-    getRenderCount() { return renderCount; }
+    getRenderCount() { return renderCount; },
+    getPauseStates() { return pauseStates.slice(); }
   };
 }
 let failures = 0;
@@ -82,6 +85,16 @@ const audioBefore = pointer.getAudioCalls();
 pointer.pointerDown();
 check('un clic sur la scène initialise l’audio', pointer.getAudioCalls() === audioBefore + 1);
 check('un clic sur la scène donne le focus au canvas', pointer.elements.game.focused === true);
+const visibility = createHarness(false, false);
+visibility.frameAt(0);
+visibility.visibility(true);
+visibility.visibility(false);
+const visibilityKeyError = visibility.keyDown('q');
+let visibilityFrameError = null;
+try { visibility.frameAt(20); visibility.frameAt(40); } catch (error) { visibilityFrameError = error; }
+visibility.keyUp('q');
+check('Q accélère après un passage en arrière-plan puis au premier plan', visibilityKeyError === null && visibilityFrameError === null && visibility.getThrottle() === 1 && visibility.getRenderCount() >= 2);
+check('le son reprend au retour au premier plan', visibility.getPauseStates().join(',') === 'true,false');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const renderSource = fs.readFileSync(path.join(root, 'js/render.js'), 'utf8');
 check('aucun écran de démarrage dans le HTML', !html.includes('id="start"'));
