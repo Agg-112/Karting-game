@@ -5,7 +5,7 @@ const root = path.join(__dirname, '..');
 
 function createHarness() {
   const listeners = { window: {}, document: {} }, rafs = [], elements = {};
-  const buildCalls = [], selectCalls = [], storageReads = [], pauseStates = [];
+  const buildCalls = [], selectCalls = [], assistCalls = [], storageReads = [], pauseStates = [];
   let callbacks = null, renderedStarted = null, lastThrottle = null, createCalls = 0, audioCalls = 0;
   function on(group, name, fn) { (listeners[group][name] || (listeners[group][name] = [])).push(fn); }
   function classList(initial) {
@@ -23,6 +23,7 @@ function createHarness() {
   const canvas = element('game'); canvas.focus = function () { this.focused = true; };
   const circuit = element('circuit'); circuit.tagName = 'SELECT'; circuit.value = 'nurburgring';
   const kart = element('kart'); kart.tagName = 'SELECT'; kart.value = 'classic';
+  const assist = element('assist'); assist.tagName = 'SELECT'; assist.value = 'facile';
   const startButton = element('start-button'); startButton.tagName = 'BUTTON';
   startButton.click = function () { if (this.listeners.click) this.listeners.click({ target: this }); };
   element('kart-specs'); element('fps');
@@ -33,6 +34,7 @@ function createHarness() {
     pointAt: s => ({ x: s, y: 0, heading: 0 }) };
   const physics = {
     selectKart(id) { selectCalls.push(id); },
+    setDrivingAssist(id) { assistCalls.push(id); },
     kartProfiles: () => ({ classic: { mass: 210, powerScale: 1, topSpeedScale: 1, gripScale: 1, brakingScale: 1, stabilityScale: 1 },
       sprint: { mass: 190, powerScale: 1, topSpeedScale: 1.04, gripScale: 1, brakingScale: .96, stabilityScale: 1 },
       endurance: { mass: 225, powerScale: .93, topSpeedScale: .96, gripScale: 1.08, brakingScale: 1.08, stabilityScale: 1.12 } }),
@@ -51,13 +53,14 @@ function createHarness() {
   for (const file of ['input.js', 'game.js']) vm.runInContext(fs.readFileSync(path.join(root, 'js', file), 'utf8'), box, { filename: file });
   function fire(group, name, event = {}) { for (const fn of listeners[group][name] || []) fn(event); }
   fire('window', 'DOMContentLoaded');
-  return { elements, rafs, buildCalls, selectCalls, storageReads, pauseStates,
+  return { elements, rafs, buildCalls, selectCalls, assistCalls, storageReads, pauseStates,
     frameAt(t) { const fn = rafs.shift(); if (!fn) throw new Error('Image attendue absente'); fn(t); },
     keyDown(key, target) { const event = { key, target, repeat: false, metaKey: false, ctrlKey: false, altKey: false, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }; fire('document', 'keydown', event); fire('window', 'keydown', event); return event; },
     keyUp(key) { fire('window', 'keyup', { key }); },
     clickStart() { startButton.click(); },
     changeCircuit(id) { circuit.value = id; circuit.listeners.change(); },
     changeKart(id) { kart.value = id; kart.listeners.change(); },
+    changeAssist(id) { assist.value = id; assist.listeners.change(); },
     getStarted() { return renderedStarted; }, getThrottle() { return lastThrottle; },
     getCreateCalls() { return createCalls; }, getAudioCalls() { return audioCalls; },
     focusCircuit() { document.activeElement = circuit; },
@@ -78,6 +81,9 @@ function startDefault(h) { h.frameAt(0); h.clickStart(); h.frameAt(20); }
   check('les flèches restent natives dans les sélecteurs', arrow.defaultPrevented === false);
   h.changeCircuit('coastal'); h.changeKart('sprint');
   check('la sélection configure le circuit et le kart', h.buildCalls.includes('coastal') && h.selectCalls.includes('sprint'), JSON.stringify({ builds: h.buildCalls, karts: h.selectCalls }));
+  check('le menu applique le mode Facile par défaut', h.assistCalls.length > 0 && h.assistCalls[0] === 'facile', JSON.stringify(h.assistCalls));
+  h.changeAssist('normale');
+  check('le sélecteur change le mode de conduite', h.assistCalls[h.assistCalls.length - 1] === 'normale', JSON.stringify(h.assistCalls));
   check('le record est séparé par circuit et kart', h.storageReads.includes('kart-trainer-best-v1:coastal:sprint'), JSON.stringify(h.storageReads));
   h.clickStart();
   check('DÉPART masque immédiatement le menu', !h.menuShown());

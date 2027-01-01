@@ -51,7 +51,37 @@ var Physics = (function () {
     endurance:{name:'Endurance',color:'#1679d2',mass:225,powerScale:.93,topSpeedScale:.96,brakingScale:1.08,gripScale:1.08,stabilityScale:1.12}
   };
   var activeKart='classic';
-  function selectKart(id){var p=PROFILES[id]||PROFILES.classic;activeKart=id in PROFILES?id:'classic';Object.keys(p).forEach(function(k){if(k in KART)KART[k]=p[k];});KART.muFront=1.45*KART.gripScale;KART.muRear=1.65*KART.gripScale;KART.brakeMax=2200*KART.brakingScale;KART.yawDamping=10*KART.stabilityScale;KART.powerScale=p.powerScale;KART.topSpeedScale=p.topSpeedScale;KART.stabilityScale=p.stabilityScale;return p;}
+  var activeAssist='normale';
+  function selectKart(id){
+    var p=PROFILES[id]||PROFILES.classic;
+    activeKart=id in PROFILES?id:'classic';
+    activeAssist='normale';
+    KART.maxRPM=12500;
+    KART.gripSteer=18;
+    KART.steerRate=3;
+    KART.steerReturn=5;
+    Object.keys(p).forEach(function(k){if(k in KART)KART[k]=p[k];});
+    KART.muFront=1.45*KART.gripScale;
+    KART.muRear=1.65*KART.gripScale;
+    KART.brakeMax=2200*KART.brakingScale;
+    KART.yawDamping=10*KART.stabilityScale;
+    KART.powerScale=p.powerScale;
+    KART.topSpeedScale=p.topSpeedScale;
+    KART.stabilityScale=p.stabilityScale;
+    return p;
+  }
+  function setDrivingAssist(mode){
+    selectKart(activeKart);
+    activeAssist=mode==='facile'?'facile':'normale';
+    if(activeAssist==='facile'){
+      KART.maxRPM=7000;
+      KART.gripSteer=14*KART.gripScale;
+      KART.steerRate=1.5;
+      KART.steerReturn=8;
+      KART.yawDamping=60*KART.stabilityScale;
+    }
+    return activeAssist;
+  }
   function kartProfiles(){return PROFILES;}
   selectKart('classic');
 
@@ -363,7 +393,8 @@ var Physics = (function () {
   }
 
   return {
-    KART: KART, selectKart:selectKart, kartProfiles:kartProfiles, get activeKart(){return activeKart;},
+    KART: KART, selectKart:selectKart, setDrivingAssist:setDrivingAssist, kartProfiles:kartProfiles,
+    get activeKart(){return activeKart;}, get activeAssist(){return activeAssist;},
     createState: createState,
     step: step,
     engineTorque: engineTorque,
