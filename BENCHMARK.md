@@ -2,7 +2,7 @@
 
 ## Périmètre
 
-Les mesures ont été exécutées avec Node.js 22.24.0 dans le sandbox Linux. Le jeu utilise Three.js/WebGL, mais **aucun GPU, navigateur graphique, FPS ou rasterisation WebGL réelle n’a été mesuré**. Les tests de rendu utilisent la scène Three.js réelle avec un renderer WebGL factice. Des aperçus logiciels avant et arrière du modèle ont aussi été inspectés pour détecter les assemblages évidents ; ils ne valident ni les matériaux WebGL ni les ombres GPU.
+Les mesures ont été exécutées avec Node.js 22.24.0 dans le sandbox Linux. Le jeu utilise Three.js/WebGL, mais **aucun GPU, navigateur graphique, FPS ou rasterisation WebGL réelle n’a été mesuré**. Les tests de rendu utilisent la scène Three.js réelle avec un renderer WebGL factice. Des aperçus logiciels avant et arrière du modèle ont aussi été inspectés pour détecter les assemblages évidents ; ils ne valident ni les matériaux WebGL ni les ombres GPU. Le patch Sonnet fourni a été appliqué sur `a2c7657`, puis corrigé et validé par **22 scripts**, sans reprendre ses affirmations non exécutées.
 
 ## Résultats physiques — médiane de trois exécutions
 
@@ -14,7 +14,7 @@ Protocole : `node test/benchmark.js`, 72 000 pas à 120 Hz, soit 600 secondes si
 - Bot de résistance : 1 tour franchi, vitesse maximale 65,9 km/h, 24,4 s avec les quatre roues dehors, 51,4 s avec au moins une roue dehors et 49 pas de contact mural.
 - Toutes les valeurs sont finies dans les trois exécutions ; le déplacement latéral reste borné à 8 m.
 
-Le contrôle final après l’ajout de W mesure **0,003228 ms/pas** en moyenne, **0,005733 ms** au 95e percentile et **0,006456 ms** par image à 60 fps, soit environ **0,0387 % d’un cœur**. Après les détails visuels, le contrôle mesure **0,003314 ms/pas**, **0,005912 ms** au 95e percentile et **0,006628 ms** par image à 60 fps, soit environ **0,0398 % d’un cœur**. Après le correctif clavier, le contrôle mesure **0,003393 ms/pas**, **0,005966 ms** au 95e percentile et **0,006787 ms** par image à 60 fps, soit environ **0,0407 % d’un cœur**. Les trajectoires et temps des bots sont inchangés.
+Le contrôle final après l’ajout de W mesure **0,003228 ms/pas** en moyenne, **0,005733 ms** au 95e percentile et **0,006456 ms** par image à 60 fps, soit environ **0,0387 % d’un cœur**. Après les détails visuels, le contrôle mesure **0,003314 ms/pas**, **0,005912 ms** au 95e percentile et **0,006628 ms** par image à 60 fps, soit environ **0,0398 % d’un cœur**. Après le correctif clavier, le contrôle mesure **0,003393 ms/pas**, **0,005966 ms** au 95e percentile et **0,006787 ms** par image à 60 fps, soit environ **0,0407 % d’un cœur**. Après la revue du menu et des profils, le contrôle mesure **0,003336 ms/pas**, **0,005916 ms** au 95e percentile et **0,006671 ms** par image à 60 fps, soit environ **0,0400 % d’un cœur**. Les trajectoires et temps des bots de référence sont inchangés.
 
 Ces mesures ne comprennent pas le rendu WebGL et ne garantissent pas les FPS sur un MacBook Air M2 avec 8 Go de RAM.
 
@@ -32,13 +32,50 @@ W ajoute donc **92,4 N** sur l’avant et **1,551 m/s²** de décélération par
 
 ## Rendu détaillé et budgets
 
-Le tracé reste strictement identique : **5 144,105957 m**, 1 029 points, demi-largeur 5,8 m et collision à 8 m. L’asphalte et l’herbe utilisent des `DataTexture` procédurales avec relief et UV. Les bordures alternées ont un dessus à **0,085 m** et des flancs verticaux. Deux meshes de zones de sortie tondues couvrent la distance de la piste aux pneus, sans changer la surface physique.
+Le tracé du Nürburgring reste strictement identique : **5 144,105957 m**, 1 029 points, demi-largeur 5,8 m et collision à 8 m. Les deux circuits procéduraux ajoutés utilisent les mêmes largeurs et collisions. L’asphalte et l’herbe utilisent des `DataTexture` procédurales avec relief et UV. Les bordures alternées ont un dessus à **0,085 m** et des flancs verticaux. Deux meshes de zones de sortie tondues couvrent la distance de la piste aux pneus, sans changer la surface physique.
 
 Les arbres comptent **4 étages de conifères** à 16 segments et **3 couronnes de feuillus**, avec des troncs à 10 segments et des couleurs déterministes. Leur coût est de **395 280 sommets instanciés par passe** et **8 appels de dessin**, sous le budget d’un million et 10 appels. Les ombres utilisent une carte **3072×3072** et un frustum de **120 m**. Toutes les pièces du kart, du pilote et des arbres projettent et reçoivent les ombres.
 
 Le kart rouge/noir utilise une peinture physique à vernis, du carbone texturé et **99 meshes** avec le pilote. Le pilote compte **8 membres articulés**. Le casque 32×20 a une visière sphérique teintée orientée vers l’avant et placée à l’extérieur de la coque, ainsi qu’un spoiler et trois entrées d’air arrière. Les aperçus logiciels avant/arrière n’ont montré ni pièce flottante ni intersection évidente. Huit flancs de roues arrondis conservent le rayon physique.
 
 Chaque mur visuel compte toujours trois pneus toroïdaux empilés avec un centre creux, un flanc interne sombre et un relief de caoutchouc procédural qui préserve les couleurs. Les sommets réels vérifient une hauteur totale de **0,850 m**, un rayon externe de **0,45 m** et une face interne à **8,000 m**. Leur coût reste de **1 722 490 sommets instanciés par passe** et **10 appels de dessin**. Les géométries uniques totalisent désormais **61 360 sommets**, **114 126 indices** et environ **1,90 Mio**. Aucun FPS GPU réel n’est déduit de ces comptes.
+
+## Revue du patch Sonnet — menu, circuits et karts
+
+Les 18 tests existants passaient après application du patch, mais ils ne couvraient pas les nouvelles fonctions. Quatre suites ont donc été ajoutées : `menu-test.js`, `kart-profiles-test.js`, `render-dispose-test.js` et `generated-tracks-test.js`.
+
+| Défaut démontré | Avant correction | Après correction |
+|---|---|---|
+| Fuite au changement de configuration | 63 → 237 enfants de scène après trois cycles | **63 enfants à chaque cycle** |
+| Meshes / géométries / textures actives | 205 → 379 / 111 → 117 / 13 | **205 / 111 / 13 stables** |
+| Contrôles du menu | 6 défauts, puis flèches natives bloquées | **tous les contrôles passent** |
+| Initialisation audio | rappelée à chaque touche de conduite | **une seule initialisation** |
+| Ratio de vitesse Sprint | 1,0079 avec le patch initial | **1,0343** |
+| Ratio de vitesse Endurance | 0,9936 avec le patch initial | **0,9597** |
+| Sprint sur les circuits courts | tête-à-queue sur les deux tracés | **aucun sur les neuf combinaisons** |
+
+La courbe de couple est maintenant évaluée à `rpm / topSpeedScale`, ce qui rend l’échelle de vitesse effective sans changer le Classique. Le profil Sprint initial à 110 % de puissance, 94 % de grip et 91 % de stabilité a été écarté après A/B. La version retenue conserve 190 kg, 100 % de puissance/grip/stabilité, 104 % d’échelle de vitesse et 96 % de freinage : **6,208 s pour 0–60 km/h et 121,140 km/h**, contre 6,750 s et 117,104 km/h pour le Classique.
+
+Échap redevient une pause/reprise et R un reset sans ouverture du menu. Le bouton DÉPART masque immédiatement le menu, les flèches ne sont plus annulées dans les `<select>`, et les changements de configuration réinitialisent accumulateur et commande de direction. Les traces et fumées sont désormais libérées avec le kart.
+
+### Géométrie des circuits ajoutés
+
+| Circuit | Longueur | Points | Rayon minimal | Auto-intersections |
+|---|---:|---:|---:|---:|
+| Côte d’Azur | 816,861760 m | 720 | 19,504 m | 0 |
+| Forêt | 939,587909 m | 720 | 21,760 m | 0 |
+
+### Neuf combinaisons jouables
+
+`generated-tracks-test.js` utilise la vraie physique et une direction binaire à 20 Hz. Les neuf tours ci-dessous se terminent avec **0 sortie, 0 contact mural et 0 tête-à-queue** :
+
+| Circuit | Classique | Sprint | Endurance |
+|---|---:|---:|---:|
+| Nürburgring | 339,050 s | 338,858 s | 339,450 s |
+| Côte d’Azur | 57,850 s | 57,375 s | 58,250 s |
+| Forêt | 62,300 s | 61,917 s | 62,833 s |
+
+Ces bots démontrent la jouabilité des scénarios testés, pas le comportement de tous les pilotes. **La météo, le streaming par chunks et la refonte graphique/physique demandés ne sont pas présents dans le patch corrigé.**
 
 ## Bots et validation du chronométrage
 
@@ -75,7 +112,7 @@ Avec le pré-filtrage initial à 6/s, une correction demandée à −1 n’arriv
 | Dérive maximale par profil | 179,41–180,00° | **5,04–6,69°** |
 | Vitesse finale minimale | 0,054 km/h | **63,918 km/h** |
 
-Seule la constante du pré-filtrage dans `game.js` change. `physics.js`, le tracé, les collisions, W et l’aide 70–90 km/h sont inchangés. Le tour prudent reste valide à **482,953 s**, sans sortie ni contact.
+Dans ce correctif clavier isolé, seule la constante du pré-filtrage dans `game.js` changeait ; `physics.js`, le tracé, les collisions, W et l’aide 70–90 km/h étaient inchangés à cette étape. Les profils de karts documentés plus haut sont une évolution séparée. Le tour prudent reste valide à **482,953 s**, sans sortie ni contact.
 
 Limites : à réaction extrême de 2 Hz, tous les réglages testés peuvent encore perdre le kart. Un freinage A maintenu à fond dans un virage peut également provoquer une dérive à basse vitesse. Le correctif réduit un retard mesuré ; il ne garantit ni une conduite sans erreur ni un comportement validé dans un vrai navigateur sur Mac.
 
@@ -119,6 +156,10 @@ node test/sound-test.js
 node test/diagnostics-test.js
 node test/control-assist-test.js
 node test/game-control-test.js
+node test/menu-test.js
+node test/kart-profiles-test.js
+node test/render-dispose-test.js
+node test/generated-tracks-test.js
 node test/fps-test.js
 node test/browser-pause-test.js
 node test/render-smoke.js
@@ -132,4 +173,4 @@ node test/benchmark.js
 
 ## Limites et choix à valider
 
-La physique reste une estimation ludique à trois degrés de liberté, pas un jumeau numérique homologué. Le tracé réel du Nürburgring est **conservé à la demande explicite de l’utilisateur** ; seules ses surfaces et ses abords visuels changent. Le rendu Three.js, les arbres, les tribunes, les fumées et la caméra embarquée restent des choix de périmètre à valider. Un essai visuel et de performance dans ton navigateur sur Mac reste nécessaire.
+La physique reste une estimation ludique à trois degrés de liberté, pas un jumeau numérique homologué. Le Nürburgring est conservé et deux tracés plats originaux sont ajoutés. **La météo changeante, le chargement par chunks dans le champ visuel et la refonte graphique de type Gran Turismo restent à implémenter** : ils ne doivent pas être déduits de la présence du menu. Un essai visuel, clavier et de performance dans ton navigateur sur Mac reste nécessaire.

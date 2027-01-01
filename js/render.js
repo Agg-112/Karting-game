@@ -54,7 +54,9 @@ var Render = (function () {
     window.addEventListener('resize',resize);
   }
   function resize(){if(!renderer)return;renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
+  function disposeObject(root){if(!root)return;root.traverse(function(o){if(o.geometry)o.geometry.dispose();if(o.material){var a=Array.isArray(o.material)?o.material:[o.material];a.forEach(function(m){Object.keys(m).forEach(function(k){var v=m[k];if(v&&v.isTexture)v.dispose();});m.dispose();});}});if(root.parent)root.parent.remove(root);}
   function makeTrack(track){
+    if(trackGroup)disposeObject(trackGroup);
     trackGroup=new T.Group();scene.add(trackGroup);
     var grassSurfaces=surfaceTextures('grass'),grassMaterial=new T.MeshStandardMaterial({color:'#ffffff',map:grassSurfaces.map,bumpMap:grassSurfaces.bump,bumpScale:.035,roughness:1});
     configureTexture(grassMaterial.map,520);configureTexture(grassMaterial.bumpMap,520);
@@ -153,7 +155,8 @@ var Render = (function () {
   }
   function makeKart(){
     kart=new T.Group();kart.name='kart';scene.add(kart);
-    var paint=new T.MeshPhysicalMaterial({color:'#e10600',roughness:.24,metalness:.25,clearcoat:1,clearcoatRoughness:.12});
+    var kartPaint=Physics.activeKart==='sprint'?'#f4a900':(Physics.activeKart==='endurance'?'#1679d2':'#e10600');
+    var paint=new T.MeshPhysicalMaterial({color:kartPaint,roughness:.24,metalness:.25,clearcoat:1,clearcoatRoughness:.12});
     var flash=new T.MeshStandardMaterial({color:'#ff2a2a',emissive:'#ff1010',emissiveIntensity:.35,roughness:.3});
     var carbonSurfaces=carbonTextures(),carbon=new T.MeshStandardMaterial({color:'#ffffff',map:carbonSurfaces.map,bumpMap:carbonSurfaces.bump,bumpScale:.012,roughness:.42,metalness:.35});
     var black=mat('#111418',.38),metal=new T.MeshStandardMaterial({color:'#c7ccd1',roughness:.24,metalness:.85});
@@ -256,5 +259,11 @@ var Render = (function () {
     camera.lookAt(lookPos);effects(st,Math.min(dt,.05));updateHUD(st,timing,opts);brakeMaterial.emissiveIntensity=st.brakeCommand>0?1.8:0;renderer.render(scene,camera);
   }
   function setPaused(v){paused=v;var el=document.getElementById('paused');if(el)el.classList.toggle('show',v);}
-  return {init:init,build:makeTrack,makeKart:makeKart,render:render,setPaused:setPaused,toggleCamera:function(){onboard=!onboard;}};
+  function disposeKart(){
+    if(kart)disposeObject(kart);kart=null;
+    for(var i=0;i<marks.length;i++)disposeObject(marks[i]);
+    for(var j=0;j<smoke.length;j++)disposeObject(smoke[j].mesh);
+    marks=[];smoke=[];markIndex=0;smokeClock=0;if(smokeMat){smokeMat.dispose();smokeMat=null;}
+  }
+  return {init:init,build:makeTrack,makeKart:makeKart,render:render,setPaused:setPaused,toggleCamera:function(){onboard=!onboard;},disposeKart:disposeKart, get renderer(){return renderer;}};
 })();

@@ -16,14 +16,15 @@ var Input = (function () {
   function onKeyDown(e) {
     if (e.metaKey || e.ctrlKey || e.altKey) { clearKeys(); return; }
     var k = norm(e);
+    if (callbacks.menuOpen && callbacks.menuOpen()) return;
     if (k.indexOf('Arrow') === 0 || k === ' ') e.preventDefault();
     if (e.repeat) return;
     keys[k] = true;
-    if (callbacks.onFirstInput) callbacks.onFirstInput();
+    if (['q','a','w','z','ArrowLeft','ArrowRight'].indexOf(k)>=0 && callbacks.onFirstInput) callbacks.onFirstInput();
     if (k === 'r' && callbacks.onReset) callbacks.onReset();
     if (k === 'm' && callbacks.onMute) callbacks.onMute();
     if (k === 'c' && callbacks.onCamera) callbacks.onCamera();
-    if ((k === 'p' || k === 'Escape') && callbacks.onPause) callbacks.onPause();
+    if ((k === 'p' || k === 'Escape') && callbacks.onPause) callbacks.onPause(k);
   }
 
   function onKeyUp(e) {

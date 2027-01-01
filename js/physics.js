@@ -41,8 +41,19 @@ var Physics = (function () {
     rrGrass: 0.15,
     brakeMax: 2200,
     lightBrakeRatio: 0.15,
-    yawDamping: 10.0
+    yawDamping: 10.0,
+    powerScale: 1, topSpeedScale: 1, brakingScale: 1, stabilityScale: 1,
+    gripScale: 1
   };
+  var PROFILES = {
+    classic:{name:'Classique',color:'#e10600',mass:210,powerScale:1,topSpeedScale:1,brakingScale:1,gripScale:1,stabilityScale:1},
+    sprint:{name:'Sprint',color:'#f4a900',mass:190,powerScale:1,topSpeedScale:1.04,brakingScale:.96,gripScale:1,stabilityScale:1},
+    endurance:{name:'Endurance',color:'#1679d2',mass:225,powerScale:.93,topSpeedScale:.96,brakingScale:1.08,gripScale:1.08,stabilityScale:1.12}
+  };
+  var activeKart='classic';
+  function selectKart(id){var p=PROFILES[id]||PROFILES.classic;activeKart=id in PROFILES?id:'classic';Object.keys(p).forEach(function(k){if(k in KART)KART[k]=p[k];});KART.muFront=1.45*KART.gripScale;KART.muRear=1.65*KART.gripScale;KART.brakeMax=2200*KART.brakingScale;KART.yawDamping=10*KART.stabilityScale;KART.powerScale=p.powerScale;KART.topSpeedScale=p.topSpeedScale;KART.stabilityScale=p.stabilityScale;return p;}
+  function kartProfiles(){return PROFILES;}
+  selectKart('classic');
 
   var G = 9.81;
   var TORQUE = [
@@ -216,9 +227,9 @@ var Physics = (function () {
     st.steer += clamp(target - st.steer, -rate * dt, rate * dt);
 
     var wheelRPM = Math.abs(st.u) / (2 * Math.PI * KART.wheelRadius) * 60 * KART.finalDrive;
-    st.rpm = clamp(Math.max(wheelRPM, KART.idleRPM), 0, KART.maxRPM * 1.02);
-    var drive = engineTorque(st.rpm) * cmd.throttle * KART.finalDrive * KART.eff / KART.wheelRadius;
-    if (st.rpm >= KART.maxRPM) drive = 0;
+    st.rpm = clamp(Math.max(wheelRPM, KART.idleRPM), 0, KART.maxRPM * 1.02 * KART.topSpeedScale);
+    var drive = engineTorque(st.rpm / KART.topSpeedScale) * KART.powerScale * cmd.throttle * KART.finalDrive * KART.eff / KART.wheelRadius;
+    if (st.rpm >= KART.maxRPM * KART.topSpeedScale) drive = 0;
     drive -= (1 - cmd.throttle) * KART.engineBrake * KART.finalDrive * KART.eff /
       KART.wheelRadius * clamp(st.u / 2, -1, 1);
 
@@ -352,7 +363,7 @@ var Physics = (function () {
   }
 
   return {
-    KART: KART,
+    KART: KART, selectKart:selectKart, kartProfiles:kartProfiles, get activeKart(){return activeKart;},
     createState: createState,
     step: step,
     engineTorque: engineTorque,

@@ -13,9 +13,11 @@ var Track = {
   // Le tableau global TRACK_DATA est chargé avant ce fichier par index.html.
   CONTROL: null,
 
-  build: function () {
+  build: function (circuitId) {
+    var selectedData=TRACK_DATA;
+    if(circuitId==='coastal'||circuitId==='forest'){var n=720, phase=circuitId==='coastal'?0.3:1.1;selectedData=[];for(var z=0;z<n;z++){var t=z*2*Math.PI/n, r=(circuitId==='coastal'?128:145)+ (circuitId==='coastal'?27:35)*Math.sin(3*t+phase)+(circuitId==='coastal'?13:18)*Math.sin(5*t-phase*.7);selectedData.push([r*Math.cos(t),r*.73*Math.sin(t)]);}}
     // Données cartographiques déjà lissées (échantillonnage source ~5 m). Sens horaire conservé.
-    var pts = TRACK_DATA.map(function (p) { return { x: p[0], y: p[1] }; });
+    var pts = selectedData.map(function (p) { return { x: p[0], y: p[1] }; });
     var N = pts.length, cum = [0];
     for (var k = 1; k <= N; k++) {
       var aa = pts[k - 1], bb = pts[k % N];
@@ -97,7 +99,8 @@ var Track = {
       tireHeight: this.TIRE_HEIGHT,
       segment: SEG,
       clockwise: true,
-      source: "TUMFTM/racetrack-database — Nuerburgring.csv",
+      source: circuitId==='coastal'?'Circuit original Côte d’Azur':(circuitId==='forest'?'Circuit original Forêt':'TUMFTM/racetrack-database — Nuerburgring.csv'),
+      id:circuitId||'nurburgring', name:circuitId==='coastal'?'Côte d’Azur':(circuitId==='forest'?'Forêt':'Nürburgring GP'),
       pointAt: pointAt,
       nearest: nearest
     };
