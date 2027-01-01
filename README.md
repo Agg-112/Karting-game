@@ -33,6 +33,7 @@ Depuis le répertoire :
 - `node test/sim-test.js`
 - `node test/benchmark.js` (mesure physique uniquement; rasterisation WebGL réelle non mesurée)
 - `node test/game-test.js`, `node test/render-smoke.js`, `node test/wheel-axis-test.js`, `node test/control-assist-test.js`
+- `node test/game-control-test.js` (vraie boucle du jeu, réactions clavier retardées et tête-à-queue)
 - `node test/light-brake-test.js` (frein W, transfert avant et comparaison de virage)
 - `node test/start-test.js` (clavier, clic, focus et panne audio au démarrage)
 - `node test/sound-test.js` (pannes AudioContext et reprise du contexte)
@@ -59,6 +60,12 @@ Les bordures alternées ne génèrent que leurs segments visibles. `geometry-cos
 ## Compteur FPS
 
 Un indicateur discret en haut à gauche affiche les images réellement rendues par seconde, avec une moyenne actualisée toutes les 500 ms. Il affiche `— FPS` pendant la pause et réinitialise sa mesure à la reprise.
+
+## Retard de direction clavier corrigé
+
+Le défaut reproduit venait du pré-filtrage de `game.js`, pas de Q ni d’un changement de tracé : la commande était lissée à 6/s avant le second lissage de `physics.js`. À **63,17 km/h**, une correction demandée à **−1** n’arrivait encore qu’à **−0,232** dans la physique, ce qui retardait le contre-braquage. Le pré-filtrage est maintenant à **20/s** ; le modèle de pneus, le second lissage et l’aide 70–90 km/h sont inchangés.
+
+`game-control-test.js` exécute la vraie boucle du jeu avec six profils binaires à 5 et 10 Hz. Avant : **6 tête-à-queue sur 6**. Après : **0 tête-à-queue, 0 sortie et 0 contact**, avec une dérive maximale de **5,04 à 6,69°**. Une réaction extrême de 2 Hz ou le maintien de A à fond dans un virage peut encore faire dériver le kart ; W reste le frein conseillé pour doser le ralentissement en entrée de virage.
 
 ## Direction et stabilité
 

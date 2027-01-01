@@ -14,7 +14,7 @@ Protocole : `node test/benchmark.js`, 72 000 pas à 120 Hz, soit 600 secondes si
 - Bot de résistance : 1 tour franchi, vitesse maximale 65,9 km/h, 24,4 s avec les quatre roues dehors, 51,4 s avec au moins une roue dehors et 49 pas de contact mural.
 - Toutes les valeurs sont finies dans les trois exécutions ; le déplacement latéral reste borné à 8 m.
 
-Le contrôle final après l’ajout de W mesure **0,003228 ms/pas** en moyenne, **0,005733 ms** au 95e percentile et **0,006456 ms** par image à 60 fps, soit environ **0,0387 % d’un cœur**. Après les détails visuels, le contrôle mesure **0,003314 ms/pas**, **0,005912 ms** au 95e percentile et **0,006628 ms** par image à 60 fps, soit environ **0,0398 % d’un cœur**. Les trajectoires et temps des bots sont inchangés.
+Le contrôle final après l’ajout de W mesure **0,003228 ms/pas** en moyenne, **0,005733 ms** au 95e percentile et **0,006456 ms** par image à 60 fps, soit environ **0,0387 % d’un cœur**. Après les détails visuels, le contrôle mesure **0,003314 ms/pas**, **0,005912 ms** au 95e percentile et **0,006628 ms** par image à 60 fps, soit environ **0,0398 % d’un cœur**. Après le correctif clavier, le contrôle mesure **0,003393 ms/pas**, **0,005966 ms** au 95e percentile et **0,006787 ms** par image à 60 fps, soit environ **0,0407 % d’un cœur**. Les trajectoires et temps des bots sont inchangés.
 
 Ces mesures ne comprennent pas le rendu WebGL et ne garantissent pas les FPS sur un MacBook Air M2 avec 8 Go de RAM.
 
@@ -60,6 +60,25 @@ Elle ajoutait aussi une assistance automatique non désactivable entre 70 et 90 
 
 Cette réduction artificielle de la réponse n’est pas une validation de réalisme pour un kart de loisir. Elle est néanmoins **conservée à la demande explicite de l’utilisateur**, afin de rendre le clavier contrôlable à haute vitesse. L’interface et le README l’annoncent maintenant clairement comme une aide de jouabilité, non désactivable pour l’instant. Les bots de piste, qui restent sous 70 km/h, produisent exactement les mêmes résultats avec ou sans cette assistance.
 
+## Stabilité clavier — retard de contre-braquage
+
+`game-control-test.js` injecte des commandes binaires dans `Input.state`, puis exécute la **vraie boucle `game.js`**, le vrai `Physics.step` et le vrai circuit. Six profils combinent une réaction à 5 ou 10 Hz avec des gains de 4,5, 8 et 12, pendant 120 secondes simulées chacun. Ce test couvre le pré-filtrage que les bots de physique isolée court-circuitaient.
+
+Avec le pré-filtrage initial à 6/s, une correction demandée à −1 n’arrivait encore qu’à **−0,232** dans la physique à **63,17 km/h**. Les taux 12, 20, 30 et la suppression du filtre ont été comparés sur les profils ; 20/s a été retenu pour leur robustesse et pour réduire aussi les contacts du bot analogique rapide.
+
+| Mesure sur les 6 profils | Avant, 6/s | Après, 20/s |
+|---|---:|---:|
+| Tête-à-queue avec dérive supérieure à 45° | **6 / 6** | **0 / 6** |
+| Temps avec quatre roues dehors | 87,050 s | **0 s** |
+| Temps avec au moins une roue dehors | 109,425 s | **0 s** |
+| Contacts muraux | 8 004 | **0** |
+| Dérive maximale par profil | 179,41–180,00° | **5,04–6,69°** |
+| Vitesse finale minimale | 0,054 km/h | **63,918 km/h** |
+
+Seule la constante du pré-filtrage dans `game.js` change. `physics.js`, le tracé, les collisions, W et l’aide 70–90 km/h sont inchangés. Le tour prudent reste valide à **482,953 s**, sans sortie ni contact.
+
+Limites : à réaction extrême de 2 Hz, tous les réglages testés peuvent encore perdre le kart. Un freinage A maintenu à fond dans un virage peut également provoquer une dérive à basse vitesse. Le correctif réduit un retard mesuré ; il ne garantit ni une conduite sans erreur ni un comportement validé dans un vrai navigateur sur Mac.
+
 ## Défauts trouvés puis corrigés localement
 
 - Double gestion de la pause empêchant la reprise et risque de double boucle `requestAnimationFrame`.
@@ -99,6 +118,7 @@ node test/start-test.js
 node test/sound-test.js
 node test/diagnostics-test.js
 node test/control-assist-test.js
+node test/game-control-test.js
 node test/fps-test.js
 node test/browser-pause-test.js
 node test/render-smoke.js
