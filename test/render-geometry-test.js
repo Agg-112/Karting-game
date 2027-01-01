@@ -38,7 +38,8 @@ st.u = 0;
 const timing = { lap: 1, time: 0, last: null, best: null, invalid: false, started: true };
 box.Render.render(st, track, timing, 1 / 60, { paused: false, started: true, track });
 const K = box.Physics.KART;
-const steerGroups = groups.filter(g => g.children.length === 1 && g.children[0].isGroup && [K.a, -K.b].some(x => Math.abs(g.position.x - x) < 0.001));
+const trackGroup = groups.find(g => g.name === 'track');
+const steerGroups = groups.filter(g => g.children[0] && g.children[0].isGroup && [K.a, -K.b].some(x => Math.abs(g.position.x - x) < 0.001));
 const wheels = steerGroups.map(g => ({ x: Number(g.position.x.toFixed(2)), z: Number(g.position.z.toFixed(2)), steering: Number(g.rotation.y.toFixed(3)) }));
 console.log('Groupes de direction réels :', wheels);
 let failures = 0;
@@ -104,7 +105,7 @@ const stackBoxes = tireMeshes.slice(0, 3).map(im => {
 const stackHeight = Math.max(...stackBoxes.map(b => b.bounds.max.y)) - Math.min(...stackBoxes.map(b => b.bounds.min.y));
 check('pneus verticaux empilés à la hauteur et au rayon physiques', stackBoxes.length === 3 && Math.abs(stackHeight - track.tireHeight) < 0.02 && stackBoxes.every(b => Math.abs(b.radialMax - b.outer) < 1e-5), stackHeight.toFixed(3) + ' m');
 let edgeMax = 0;
-for (const mesh of groups[0].children) {
+for (const mesh of trackGroup.children) {
   const attr = mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.position;
   if (!attr) continue;
   let band = attr.count > 0;
@@ -123,7 +124,7 @@ check('les bandes de bord atteignent le bord physique', edgeMax >= track.halfWid
 let startMax = 0;
 const start = track.pointAt(0);
 const startLx = -Math.sin(start.heading), startLy = Math.cos(start.heading);
-for (const mesh of groups[0].children) {
+for (const mesh of trackGroup.children) {
   const attr = mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.position;
   if (!attr || !attr.count) continue;
   let line = true;
@@ -144,9 +145,9 @@ check('ombres nettes concentrées autour du kart', sun && sun.shadow.mapSize.x >
 const kartGroup = groups.find(g => g.children.some(c => Math.abs(c.position.y - 1.12) < 1e-9));
 const kartMeshes = [];
 if (kartGroup) kartGroup.traverse(o => { if (o.isMesh) kartMeshes.push(o); });
-check('toutes les pièces du kart projettent et reçoivent les ombres', kartMeshes.length > 0 && kartMeshes.every(m => m.castShadow && m.receiveShadow));
+check('toutes les pièces du kart projettent et reçoivent les ombres', kartMeshes.length > 0 && kartMeshes.every(m => m.name === 'kart-contact-shadow' ? !m.castShadow && !m.receiveShadow : m.castShadow && m.receiveShadow));
 const trackMeshes = [];
-groups[0].traverse(o => { if (o.isMesh) trackMeshes.push(o); });
+trackGroup.traverse(o => { if (o.isMesh) trackMeshes.push(o); });
 check('piste, bordures et pneus reçoivent les ombres', trackMeshes.length > 0 && trackMeshes.every(m => m.receiveShadow));
 st.brakeCommand = 0;
 box.Render.render(st, track, timing, 1 / 60, { paused: false, started: true, track });

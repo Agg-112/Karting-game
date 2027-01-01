@@ -31,7 +31,7 @@ box.Render.render(st,track,timing,1/60,{paused:false,started:true,track});
 const kart=sceneSnapshot.children.find(o=>o.isGroup&&o.children.some(c=>Math.abs(c.position.y-1.12)<1e-9));
 assert(kart,'kart model found');
 const K=box.Physics.KART;
-const wheels=kart.children.filter(o=>o.isGroup&&o.children.length===1&&o.children[0].isGroup&&[K.a,-K.b].some(x=>Math.abs(o.position.x-x)<1e-9));
+const wheels=kart.children.filter(o=>o.isGroup&&o.children[0]&&o.children[0].isGroup&&[K.a,-K.b].some(x=>Math.abs(o.position.x-x)<1e-9));
 assert.equal(wheels.length,4);
 const front=wheels.filter(o=>o.position.x>0), rear=wheels.filter(o=>o.position.x<0);
 assert.equal(front.length,2); assert.equal(rear.length,2);

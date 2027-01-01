@@ -123,6 +123,6 @@ assert(kartMeshes.every(mesh => {
   for (let i = 0; i < array.length; i++) if (!Number.isFinite(array[i])) return false;
   return true;
 }), 'coordonnées finies pour toutes les pièces du kart et du pilote');
-assert(kartMeshes.every(mesh => mesh.castShadow && mesh.receiveShadow), 'ombres sur tout le kart et le pilote');
+assert(kartMeshes.every(mesh => mesh.name === 'kart-contact-shadow' ? !mesh.castShadow && !mesh.receiveShadow : mesh.castShadow && mesh.receiveShadow), 'ombres sur le kart et le pilote, sans ombre projetée par le voile de contact');
 console.log(JSON.stringify({ trackLength: track.length, runoffMeshes: runoff.length, treeDrawCalls: trees.length, treeVertices, coniferLayers: conifers.length, crownLayers: crowns.length, kartMeshes: kartMeshes.length, driverLimbs: limbs.length, tireSidewalls: sidewalls.length }, null, 2));
 console.log('PASS détails visuels: piste, arbres, kart rouge/noir, roues, pilote et casque sans changer le tracé');

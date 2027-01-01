@@ -2,19 +2,20 @@
 
 ## Périmètre
 
-Les mesures ont été exécutées avec Node.js 22.24.0 dans le sandbox Linux. Le jeu utilise Three.js/WebGL, mais **aucun GPU, navigateur graphique, FPS ou rasterisation WebGL réelle n’a été mesuré**. Les tests de rendu utilisent la scène Three.js réelle avec un renderer WebGL factice. Des aperçus logiciels avant et arrière du modèle ont aussi été inspectés pour détecter les assemblages évidents ; ils ne valident ni les matériaux WebGL ni les ombres GPU. Le patch Sonnet fourni a été appliqué sur `a2c7657`, puis corrigé et validé par **22 scripts**, sans reprendre ses affirmations non exécutées.
+Les mesures ont été exécutées avec Node.js 22.24.0 dans le sandbox Linux. Le jeu utilise Three.js/WebGL, mais **aucun GPU, navigateur graphique, FPS ou rasterisation WebGL réelle n’a été mesuré**. Les tests de rendu utilisent la scène Three.js réelle avec un renderer WebGL factice. Des aperçus logiciels avant et arrière du modèle ont aussi été inspectés pour détecter les assemblages évidents ; ils ne valident ni les matériaux WebGL ni les ombres GPU. Le patch Sonnet fourni a été appliqué sur `a2c7657`, puis corrigé. La version courante a été validée par **24 scripts, tous en exit=0**, sans reprendre les affirmations non exécutées du patch.
 
 ## Résultats physiques — médiane de trois exécutions
 
 Protocole : `node test/benchmark.js`, 72 000 pas à 120 Hz, soit 600 secondes simulées sur la piste entière.
 
-- Temps moyen : **0,003210 ms/pas**.
-- 95e percentile : **0,005691 ms/pas** ; 99e percentile : **0,007371 ms/pas**.
-- Coût par image à 60 fps : **0,006420 ms**, soit environ **0,0385 % d’un cœur** pour la physique.
+- Temps moyen : **0,003229408 ms/pas**.
+- 95e percentile : **0,005744 ms/pas** ; 99e percentile : **0,006826 ms/pas**.
+- Coût par image à 60 fps : **0,006458817 ms**, soit environ **0,0388 % d’un cœur** pour la physique.
+- Construction médiane du tracé sur 1 000 constructions : **0,119492 ms**.
 - Bot de résistance : 1 tour franchi, vitesse maximale 65,9 km/h, 24,4 s avec les quatre roues dehors, 51,4 s avec au moins une roue dehors et 49 pas de contact mural.
 - Toutes les valeurs sont finies dans les trois exécutions ; le déplacement latéral reste borné à 8 m.
 
-Le contrôle final après l’ajout de W mesure **0,003228 ms/pas** en moyenne, **0,005733 ms** au 95e percentile et **0,006456 ms** par image à 60 fps, soit environ **0,0387 % d’un cœur**. Après les détails visuels, le contrôle mesure **0,003314 ms/pas**, **0,005912 ms** au 95e percentile et **0,006628 ms** par image à 60 fps, soit environ **0,0398 % d’un cœur**. Après le correctif clavier, le contrôle mesure **0,003393 ms/pas**, **0,005966 ms** au 95e percentile et **0,006787 ms** par image à 60 fps, soit environ **0,0407 % d’un cœur**. Après la revue du menu et des profils, le contrôle mesure **0,003336 ms/pas**, **0,005916 ms** au 95e percentile et **0,006671 ms** par image à 60 fps, soit environ **0,0400 % d’un cœur**. Les trajectoires et temps des bots de référence sont inchangés.
+Le contrôle final après l’ajout de W mesure **0,003228 ms/pas** en moyenne, **0,005733 ms** au 95e percentile et **0,006456 ms** par image à 60 fps, soit environ **0,0387 % d’un cœur**. Après les détails visuels, le contrôle mesure **0,003314 ms/pas**, **0,005912 ms** au 95e percentile et **0,006628 ms** par image à 60 fps, soit environ **0,0398 % d’un cœur**. Après le correctif clavier, le contrôle mesure **0,003393 ms/pas**, **0,005966 ms** au 95e percentile et **0,006787 ms** par image à 60 fps, soit environ **0,0407 % d’un cœur**. Après la revue du menu et des profils, le contrôle mesure **0,003336 ms/pas**, **0,005916 ms** au 95e percentile et **0,006671 ms** par image à 60 fps, soit environ **0,0400 % d’un cœur**. Les trajectoires et temps des bots de référence sont inchangés. La médiane de trois nouvelles exécutions après les modes de conduite et les graphismes est de **0,003229408 ms/pas**, **0,005744 ms** au 95e percentile, **0,006826 ms** au 99e percentile et **0,006458817 ms** par image à 60 fps, soit **0,0387529 % d’un cœur**. Les trois bots franchissent un tour avec 24,4417 s à quatre roues dehors, 51,4167 s avec au moins une roue dehors, 49 contacts et 65,8975 km/h maximal ; ces sorties n’invalident plus un tour dans la version courante.
 
 Ces mesures ne comprennent pas le rendu WebGL et ne garantissent pas les FPS sur un MacBook Air M2 avec 8 Go de RAM.
 
@@ -32,13 +33,13 @@ W ajoute donc **92,4 N** sur l’avant et **1,551 m/s²** de décélération par
 
 ## Rendu détaillé et budgets
 
-Le tracé du Nürburgring reste strictement identique : **5 144,105957 m**, 1 029 points, demi-largeur 5,8 m et collision à 8 m. Les deux circuits procéduraux ajoutés utilisent les mêmes largeurs et collisions. L’asphalte et l’herbe utilisent des `DataTexture` procédurales avec relief et UV. Les bordures alternées ont un dessus à **0,085 m** et des flancs verticaux. Deux meshes de zones de sortie tondues couvrent la distance de la piste aux pneus, sans changer la surface physique.
+Le tracé du Nürburgring reste strictement identique : **5 144,105957 m**, 1 029 points, demi-largeur 5,8 m et collision à 8 m. Les deux circuits procéduraux ajoutés utilisent les mêmes largeurs et collisions. L’asphalte et l’herbe utilisent des `DataTexture` procédurales avec relief et UV. Les bordures alternées ont un dessus à **0,085 m** et des flancs verticaux. Deux meshes de zones de sortie tondues couvrent la distance de la piste aux pneus, sans changer la surface physique. L’asphalte utilise désormais des textures **512×512** et un relief de **0,042**. Un ciel procédural de **561 sommets**, un disque solaire et un relief lointain de **258 sommets/768 indices** ont été ajoutés. Le ciel et le relief suivent le kart comme un décor d’horizon ; le rayon minimal de tout sommet de montagne est **359 m**, ce qui évite de traverser le Nürburgring dont le rayon maximal depuis son centre est 938,629 m. Le portique compte cinq feux rouges puis verts ; les panneaux et pieds de piste sont instanciés en deux appels de dessin.
 
-Les arbres comptent **4 étages de conifères** à 16 segments et **3 couronnes de feuillus**, avec des troncs à 10 segments et des couleurs déterministes. Leur coût est de **395 280 sommets instanciés par passe** et **8 appels de dessin**, sous le budget d’un million et 10 appels. Les ombres utilisent une carte **3072×3072** et un frustum de **120 m**. Toutes les pièces du kart, du pilote et des arbres projettent et reçoivent les ombres.
+Les arbres comptent **4 étages de conifères** à 20 segments radiaux et 3 segments de hauteur, **3 couronnes de feuillus**, avec des troncs à 12 segments et des couleurs déterministes. Leur coût est de **511 764 sommets instanciés par passe** et **8 appels de dessin**, sous le budget d’un million et 10 appels. Les ombres utilisent une carte **3072×3072** et un frustum de **120 m**. Toutes les pièces opaques du kart, du pilote et des arbres projettent et reçoivent les ombres ; le voile radial de contact est explicitement exclu pour éviter une double ombre.
 
-Le kart rouge/noir utilise une peinture physique à vernis, du carbone texturé et **99 meshes** avec le pilote. Le pilote compte **8 membres articulés**. Le casque 32×20 a une visière sphérique teintée orientée vers l’avant et placée à l’extérieur de la coque, ainsi qu’un spoiler et trois entrées d’air arrière. Les aperçus logiciels avant/arrière n’ont montré ni pièce flottante ni intersection évidente. Huit flancs de roues arrondis conservent le rayon physique.
+Le kart utilise une peinture physique à vernis, du carbone texturé et **112 meshes** avec le pilote. Le pilote compte **8 membres articulés**. Le casque 32×20 a une visière sphérique teintée orientée vers l’avant et placée à l’extérieur de la coque, ainsi qu’un spoiler et trois entrées d’air arrière. Huit flancs de roues arrondis conservent le rayon physique. Chaque pneu ajoute **18 sculptures instanciées**, avec disque et étrier ; le volant est animé et une ombre de contact radiale est posée au sol. La fumée utilise 18 plans radiaux face à la caméra au lieu de sphères opaques.
 
-Chaque mur visuel compte toujours trois pneus toroïdaux empilés avec un centre creux, un flanc interne sombre et un relief de caoutchouc procédural qui préserve les couleurs. Les sommets réels vérifient une hauteur totale de **0,850 m**, un rayon externe de **0,45 m** et une face interne à **8,000 m**. Leur coût reste de **1 722 490 sommets instanciés par passe** et **10 appels de dessin**. Les géométries uniques totalisent désormais **61 360 sommets**, **114 126 indices** et environ **1,90 Mio**. Aucun FPS GPU réel n’est déduit de ces comptes.
+Chaque mur visuel compte toujours trois pneus toroïdaux empilés avec un centre creux, un flanc interne sombre et un relief de caoutchouc procédural qui préserve les couleurs. Les sommets réels vérifient une hauteur totale de **0,850 m**, un rayon externe de **0,45 m** et une face interne à **8,000 m**. Leur coût reste de **1 722 490 sommets instanciés par passe** et **10 appels de dessin**. Les géométries uniques totalisent désormais **62 738 sommets**, **119 442 indices** et environ **1,958 Mio**. Aucun FPS GPU réel n’est déduit de ces comptes.
 
 ## Revue du patch Sonnet — menu, circuits et karts
 
@@ -53,6 +54,8 @@ Les 18 tests existants passaient après application du patch, mais ils ne couvra
 | Ratio de vitesse Sprint | 1,0079 avec le patch initial | **1,0343** |
 | Ratio de vitesse Endurance | 0,9936 avec le patch initial | **0,9597** |
 | Sprint sur les circuits courts | tête-à-queue sur les deux tracés | **aucun sur les neuf combinaisons** |
+
+Après les nouveaux décors et détails, trois cycles supplémentaires conservent exactement **64 enfants de scène, 231 meshes, 123 géométries et 15 textures actives**. Les compteurs de libération cumulés sont 684 géométries, 687 matériaux et 237 textures ; les ressources partagées peuvent être libérées plusieurs fois, le contrôle essentiel étant la stabilité des ressources actives.
 
 La courbe de couple est maintenant évaluée à `rpm / topSpeedScale`, ce qui rend l’échelle de vitesse effective sans changer le Classique. Le profil Sprint initial à 110 % de puissance, 94 % de grip et 91 % de stabilité a été écarté après A/B. La version retenue conserve 190 kg, 100 % de puissance/grip/stabilité, 104 % d’échelle de vitesse et 96 % de freinage : **6,208 s pour 0–60 km/h et 121,140 km/h**, contre 6,750 s et 117,104 km/h pour le Classique.
 
@@ -79,11 +82,11 @@ Ces bots démontrent la jouabilité des scénarios testés, pas le comportement 
 
 ## Bots et validation du chronométrage
 
-Le bot rapide de `sim-test.js` franchise trois fois la ligne en 374,5 s, 371,9 s et 372,3 s. Ce test de résistance ne valide pas les checkpoints du jeu.
+Le bot rapide de `sim-test.js` reste un test de résistance : il franchit la ligne mais sort largement de la piste. Dans la version courante, ces sorties n’invalident plus le tour et n’empêchent plus l’enregistrement d’un record si les checkpoints ordonnés sont franchis.
 
-Dans la vraie boucle `game.js`, ce même bot rapide termine deux tours en **372,76 s et 372,22 s**, mais **les deux sont invalidés** : 26,32 s avec les quatre roues dehors, 56,27 s avec au moins une roue dehors et 52 pas de contact mural. Aucun record n’est enregistré.
+`test/game-test.js` injecte volontairement une sortie complète au checkpoint 10 : `timing.invalid` reste faux et le temps est bien sauvegardé. Le même test vérifie que le franchissement de la ligne en marche arrière reste rejeté, qu’un reset suivi d’un franchissement immédiat ne crée ni tour ni record partiel, et que le HTML ne contient plus `id="invalid"`.
 
-`test/game-bot-test.js` utilise un bot plus prudent dans la vraie boucle de jeu. Il réussit un tour **valide de 482,95 s**, avec les 64 checkpoints dans l’ordre, un record persisté, aucune roue hors piste et aucun contact mural. Sa vitesse maximale est de 45,84 km/h. Ce bot valide le chronométrage, pas la performance d’un pilote.
+`test/game-bot-test.js` utilise un bot prudent dans la vraie boucle de jeu. Il réussit un tour de **482,95 s**, avec les 64 checkpoints dans l’ordre, un record persisté, aucune roue hors piste et aucun contact mural. Sa vitesse maximale est de 45,84 km/h. Ce bot valide le chronométrage, pas la performance d’un pilote.
 
 ## A/B de l’inertie de lacet
 
@@ -95,7 +98,7 @@ La seconde version corrigait l’ordre avant/arrière des groupes de roues et aj
 
 Elle ajoutait aussi une assistance automatique non désactivable entre 70 et 90 km/h : jusqu’à −55 % sur la limite de braquage, −40 % sur la vitesse de braquage et amortissement de lacet porté de 10 à 24. À 30 m/s et plein braquage, le test fourni faisait passer l’accélération latérale maximale de **1,55 g à 0,82 g**. Son scénario synthétique mesurait un lacet réduit de 0,52 à 0,25 rad/s et un déplacement latéral de 5,8 à 2,3 m.
 
-Cette réduction artificielle de la réponse n’est pas une validation de réalisme pour un kart de loisir. Elle est néanmoins **conservée à la demande explicite de l’utilisateur**, afin de rendre le clavier contrôlable à haute vitesse. L’interface et le README l’annoncent maintenant clairement comme une aide de jouabilité, non désactivable pour l’instant. Les bots de piste, qui restent sous 70 km/h, produisent exactement les mêmes résultats avec ou sans cette assistance.
+Cette réduction artificielle de la réponse n’est pas une validation de réalisme pour un kart de loisir. Elle est néanmoins **conservée à la demande explicite de l’utilisateur**, dans les modes Normale et Facile, afin de rendre le clavier contrôlable à haute vitesse. Le menu permet de choisir entre ces deux modes, mais pas de désactiver séparément l’aide 70–90 km/h. Les bots de piste, qui restent sous 70 km/h, produisent exactement les mêmes résultats avec ou sans cette assistance.
 
 ## Stabilité clavier — retard de contre-braquage
 
@@ -115,6 +118,24 @@ Avec le pré-filtrage initial à 6/s, une correction demandée à −1 n’arriv
 Dans ce correctif clavier isolé, seule la constante du pré-filtrage dans `game.js` changeait ; `physics.js`, le tracé, les collisions, W et l’aide 70–90 km/h étaient inchangés à cette étape. Les profils de karts documentés plus haut sont une évolution séparée. Le tour prudent reste valide à **482,953 s**, sans sortie ni contact.
 
 Limites : à réaction extrême de 2 Hz, tous les réglages testés peuvent encore perdre le kart. Un freinage A maintenu à fond dans un virage peut également provoquer une dérive à basse vitesse. Le correctif réduit un retard mesuré ; il ne garantit ni une conduite sans erreur ni un comportement validé dans un vrai navigateur sur Mac.
+
+## Mode de conduite Facile — A/B mesuré
+
+Le menu propose **Facile** par défaut et **Normale**. La physique isolée reste en Normale par défaut. Facile applique `maxRPM=7000`, `gripSteer=14*gripScale`, `steerRate=1.5`, `steerReturn=8` et `yawDamping=60*stabilityScale`. Normale conserve `12500`, `18`, `3`, `5` et `10*stabilityScale`. Chaque changement de kart ou de mode restaure les valeurs de base avant application, ce qui évite les réglages résiduels. Aucun contrôle automatique de trajectoire ou de contre-braquage n’a été ajouté.
+
+`driving-assist-test.js` exécute 18 scénarios de 120 s dans la vraie boucle, avec trois gains à 10, 5 et 2 Hz pour chaque mode :
+
+| Mesure agrégée | Normale | Facile |
+|---|---:|---:|
+| Dérive maximale à 10 Hz | 5,6310° | **3,0358°** |
+| Dérive maximale à 5 Hz | 6,6864° | **3,0714°** |
+| Têtes-à-queue à 2 Hz | 3 | **1** |
+| Temps quatre roues dehors à 2 Hz | 42,2417 s | **7,3083 s** |
+| Temps avec au moins une roue dehors à 2 Hz | 61,4583 s | **20,4167 s** |
+| Contacts muraux à 2 Hz | 2 953 | **7** |
+| Progression finale minimale à 2 Hz | 668,34 m | **1 339,98 m** |
+
+À 5–10 Hz, les deux modes ont 0 tête-à-queue, 0 sortie et 0 contact. Le stress 2 Hz conserve donc un tête-à-queue en Facile : l’amélioration est nette mais n’est pas une garantie. Sur ligne droite, les vitesses Normale/Facile mesurées sont 117,104/68,519 km/h pour le Classique, 121,140/71,265 pour le Sprint et 112,386/65,768 pour l’Endurance. Le 0–60 km/h est inchangé.
 
 ## Défauts trouvés puis corrigés localement
 
@@ -141,6 +162,7 @@ Les régressions sont couvertes par `browser-pause-test.js`, `render-geometry-te
 | Après correction des bordures | 19 787 | 46 758 | 0,55 Mio |
 | Après amélioration des pneus | 20 144 | 48 522 | 0,566 Mio |
 | Après détails visuels complets | 61 360 | 114 126 | 1,90 Mio |
+| Version courante avec ciel, départ et détails du kart | **62 738** | **119 442** | **1,958 Mio** |
 
 Les bordures alternées sont générées uniquement sur leurs segments visibles. `geometry-cost-test.js` vérifie les deux bordures surélevées de 8 232 sommets chacune et impose moins de 100 000 sommets et 300 000 indices pour les géométries uniques. Il impose aussi moins de 2 millions de sommets et 10 appels pour les pneus, et moins d’un million de sommets et 10 appels pour les arbres à chaque passe. Ces budgets ne remplacent pas un essai GPU dans un vrai navigateur.
 
@@ -156,6 +178,7 @@ node test/sound-test.js
 node test/diagnostics-test.js
 node test/control-assist-test.js
 node test/game-control-test.js
+node test/driving-assist-test.js
 node test/menu-test.js
 node test/kart-profiles-test.js
 node test/render-dispose-test.js
@@ -166,6 +189,7 @@ node test/render-smoke.js
 node test/render-geometry-test.js
 node test/geometry-cost-test.js
 node test/visual-detail-test.js
+node test/graphics-test.js
 node test/game-bot-test.js
 node test/sim-test.js
 node test/benchmark.js
@@ -173,4 +197,4 @@ node test/benchmark.js
 
 ## Limites et choix à valider
 
-La physique reste une estimation ludique à trois degrés de liberté, pas un jumeau numérique homologué. Le Nürburgring est conservé et deux tracés plats originaux sont ajoutés. **La météo changeante, le chargement par chunks dans le champ visuel et la refonte graphique de type Gran Turismo restent à implémenter** : ils ne doivent pas être déduits de la présence du menu. Un essai visuel, clavier et de performance dans ton navigateur sur Mac reste nécessaire.
+La physique reste une estimation ludique à trois degrés de liberté, pas un jumeau numérique homologué. Le Nürburgring est conservé et deux tracés plats originaux sont ajoutés. **La météo changeante et le chargement par chunks dans le champ visuel restent absents.** Les graphismes procéduraux sont enrichis, mais une refonte de type Gran Turismo et sa validation GPU ne sont pas revendiquées. Un essai visuel, clavier et de performance dans ton navigateur sur Mac reste nécessaire.
