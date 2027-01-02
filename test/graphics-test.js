@@ -4,7 +4,8 @@ const vm = require('vm');
 const path = require('path');
 const root = path.join(__dirname, '..');
 const elements = {};
-const ctx = new Proxy({}, { get(o, k) { if (!(k in o)) o[k] = () => {}; return o[k]; }, set(o, k, v) { o[k] = v; return true; } });
+const drawCalls = [];
+const ctx = new Proxy({}, { get(o, k) { if (!(k in o)) o[k] = (...args) => { drawCalls.push({ method: k, args }); }; return o[k]; }, set(o, k, v) { o[k] = v; return true; } });
 const box = { console, innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1,
   window: { innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, addEventListener() {} },
   document: { getElementById(id) { return elements[id] || (elements[id] = { hidden: true, style: {}, classList: { toggle() {} }, textContent: '', width: 348, height: 234, getContext() { return ctx; } }); } } };
@@ -96,7 +97,19 @@ const visibleSmoke = smoke.filter(puff => puff.visible);
 assert(visibleSmoke.length > 0, 'fumée émise pendant le patinage');
 assert(visibleSmoke.every(puff => puff.quaternion.equals(camera.quaternion) && puff.material.opacity > 0), 'fumée face à la caméra et fondu vivant');
 
+drawCalls.length = 0;
+render();
+const baseStrokes = drawCalls.filter(call => call.method === 'stroke').length;
+const tutorialLine = track.pts.filter((point, index) => index % 4 === 0).map(point => ({ x: point.x + 1, y: point.y }));
+drawCalls.length = 0;
+box.Render.render(st, track, timing, 1 / 60, { paused: false, started: true, track, tutorialLine, tutorial: true });
+const tutorialStrokes = drawCalls.filter(call => call.method === 'stroke').length;
+assert.strictEqual(baseStrokes, 1, 'la minimap normale ne dessine que le tracé central');
+assert.strictEqual(tutorialStrokes, baseStrokes + 1, 'le tutoriel ajoute une seule trajectoire');
+assert.strictEqual(ctx.strokeStyle, '#55ef9a', 'la trajectoire du bot est verte');
+assert(drawCalls.filter(call => call.method === 'lineTo').length >= tutorialLine.length, 'tous les points de la trajectoire sont dessinés');
+
 console.log(JSON.stringify({ skyVertices: sky.geometry.attributes.position.count, mountainVertices: mountains.geometry.attributes.position.count, minMountainRadius,
   asphaltTexture: road.material.map.image.width, startLights: startLights.length, panels: panels.count,
-  treadInstances: treads.reduce((sum, mesh) => sum + mesh.count, 0), visibleSmoke: visibleSmoke.length }, null, 2));
+  treadInstances: treads.reduce((sum, mesh) => sum + mesh.count, 0), visibleSmoke: visibleSmoke.length, tutorialLinePoints: tutorialLine.length, tutorialStrokes }, null, 2));
 console.log('PASS graphismes procéduraux: ciel, relief, départ, panneaux, asphalte, arbres, pneus, freins, volant, ombre et fumée animés');

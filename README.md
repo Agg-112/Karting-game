@@ -1,6 +1,6 @@
 # Kart Trainer — circuits, karts et conduite assistée
 
-Jeu de kart 3D autonome, en français, avec Three.js r160 inclus localement. Décompressez l’archive puis ouvrez `index.html` dans un navigateur avec WebGL activé. Aucun serveur ni accès réseau n’est requis. Le menu propose **trois circuits, trois karts et deux modes de conduite**, avec des records séparés par circuit et par kart.
+Jeu de kart 3D autonome, en français, avec Three.js r160 inclus localement. Décompressez l’archive puis ouvrez `index.html` dans un navigateur avec WebGL activé. Aucun serveur ni accès réseau n’est requis. Le menu propose **trois circuits, trois karts, deux modes de conduite et deux modes de jeu — Course libre ou Tutoriel** — avec des records séparés par circuit et par kart.
 
 ## Commandes
 
@@ -10,7 +10,7 @@ Jeu de kart 3D autonome, en français, avec Three.js r160 inclus localement. Dé
 
 ## Menu, circuits et karts
 
-Choisis un circuit, un kart et un mode de conduite, puis clique sur **DÉPART** ou appuie sur **Entrée**. Q ne contourne pas le menu. Les flèches utilisent les sélecteurs natifs du navigateur. **P / Échap** conserve la pause et **R** replace le kart sans rouvrir le menu.
+Choisis un circuit, un kart, un mode de jeu et un mode de conduite, puis clique sur **DÉPART** ou **LANCER LE TUTORIEL**, ou appuie sur **Entrée**. Q ne contourne pas le menu. Les flèches utilisent les sélecteurs natifs du navigateur. **P / Échap** conserve la pause et **R** replace le kart sans rouvrir le menu.
 
 | Circuit | Origine | Longueur | Rayon minimal mesuré |
 |---|---|---:|---:|
@@ -27,6 +27,32 @@ Les tracés sont plats. Les deux circuits originaux ne présentent aucune auto-i
 | Endurance | 225 kg | 7,69 s | 112,39 km/h | 108 % / 108 % / 112 % |
 
 Les records sont enregistrés par circuit **et** par kart, avec migration de l’ancien record Nürburgring Classique. Les deux modes de conduite partagent le record d’un même couple circuit/kart.
+
+## Mode Tutoriel — bot de démonstration
+
+Dans le sélecteur **Mode**, choisis **Tutoriel · bot de démonstration**, puis **LANCER LE TUTORIEL**. Le bot utilise le circuit, le kart et le mode Facile/Normale choisis dans le menu. Il passe par le même `Physics.step` à 120 Hz que le joueur : aucune téléportation, aucune modification directe de la vitesse ou de la position et aucune physique parallèle.
+
+- Une ligne de course lissée est calculée dans une marge latérale maximale de **4,2 m**. Le profil de vitesse anticipe les virages avec le grip, la masse, le freinage, la puissance et le régime maximal du kart sélectionné.
+- Le contrôleur suit cette ligne avec une distance d’anticipation de **5 à 14 m**. La direction est quantifiée à **20 Hz**, comme au clavier ; l’accélérateur et le frein sont modulés à 120 Hz.
+- La trajectoire apparaît en **vert sur la minimap** et le HUD indique le kart piloté par le bot.
+- **Q/W/A/Z et les flèches ne pilotent pas le kart pendant le tutoriel**. Pause, reset, caméra et son restent disponibles.
+- Le chrono de démonstration fonctionne, mais **aucun record joueur n’est chargé, modifié ou enregistré**.
+
+Il s’agit d’une **trajectoire optimisée de démonstration**, pas d’une ligne mathématiquement parfaite garantie dans toutes les situations. `tutorial-test.js` valide les **18 combinaisons** — 3 circuits × 3 karts × 2 modes de conduite — avec **0 sortie, 0 contact mural, 0 tête-à-queue** et des états finis. Les temps ci-dessous partent de la position initiale à 8 m de la ligne et comprennent donc ce départ :
+
+| Circuit | Kart | Normale | Facile |
+|---|---|---:|---:|
+| Côte d’Azur | Classique | 59,050 s | 70,358 s |
+| Côte d’Azur | Sprint | 58,217 s | 69,342 s |
+| Côte d’Azur | Endurance | 58,867 s | 70,242 s |
+| Forêt | Classique | 65,233 s | 77,800 s |
+| Forêt | Sprint | 64,467 s | 76,717 s |
+| Forêt | Endurance | 64,758 s | 77,433 s |
+| Nürburgring | Classique | 252,200 s | 337,883 s |
+| Nürburgring | Sprint | 246,075 s | 328,317 s |
+| Nürburgring | Endurance | 256,583 s | 346,167 s |
+
+Le Sprint est le plus rapide dans chaque groupe, ce qui vérifie que les différences de profil sont bien prises en compte. `tutorial-game-test.js` vérifie aussi la vraie boucle `game.js` : kart du menu transmis au bot, clavier joueur ignoré, ligne transmise au renderer et **0 écriture `localStorage`**.
 
 ## Mode Facile ou Normale
 
@@ -77,17 +103,17 @@ Ces ajouts sont procéduraux et locaux. Leur apparence réelle, leurs matériaux
 
 ## Chrono et records — plus de « tour invalidé »
 
-L’alerte **TOUR INVALIDÉ** et l’invalidation pour sortie de piste ou reset ont été supprimées. L’alerte **HORS PISTE** reste visible. Un tour peut donc enregistrer un record même après une sortie, à condition de franchir les **64 checkpoints dans l’ordre**, dans le sens avant, avec un tour complet. La protection contre le franchissement de la ligne en marche arrière et contre un faux tour obtenu par reset est conservée et testée.
+L’alerte **TOUR INVALIDÉ** et l’invalidation pour sortie de piste ou reset ont été supprimées. L’alerte **HORS PISTE** reste visible. Un tour peut donc enregistrer un record même après une sortie, à condition de franchir les **64 checkpoints dans l’ordre**, dans le sens avant, avec un tour complet. La protection contre le franchissement de la ligne en marche arrière et contre un faux tour obtenu par reset est conservée et testée. **Le mode Tutoriel est une exception volontaire : ses tours de démonstration ne chargent et n’enregistrent aucun record joueur.**
 
 ## Tests
 
-Les **24 scripts** se lancent avec Node.js depuis le répertoire :
+Les **26 scripts** se lancent avec Node.js depuis le répertoire :
 
 ```bash
 for f in test/*.js; do echo "== $f =="; node "$f" || exit 1; done
 ```
 
-Les tests couvrent notamment la physique, les neuf combinaisons circuit/kart, le menu, les deux modes de conduite, le chrono, l’audio, le FPS, les scènes Three.js, les nouveaux graphismes, les budgets et la libération des ressources. `game-control-test.js` et `driving-assist-test.js` exécutent la vraie boucle de jeu avec des réactions clavier retardées.
+Les tests couvrent notamment la physique, les neuf combinaisons circuit/kart, les **18 configurations du bot tutoriel**, le menu, les deux modes de jeu et de conduite, le chrono, l’audio, le FPS, les scènes Three.js, les graphismes, les budgets et la libération des ressources. `game-control-test.js` et `driving-assist-test.js` exécutent la vraie boucle de jeu avec des réactions clavier retardées.
 
 Le renderer WebGL est factice dans les tests de scène : ils valident géométries, matrices, événements et ressources, **pas la rasterisation, les FPS ou l’apparence réelle dans Firefox/Safari**.
 
@@ -115,4 +141,5 @@ Un indicateur discret en haut à gauche affiche les images réellement rendues p
 - **Le chargement limité au champ visuel n’est pas implémenté** : le circuit sélectionné est construit en entier. Les segments de bordures visibles et le culling Three.js ne constituent pas un streaming par chunks.
 - Les graphismes sont nettement enrichis, mais il ne s’agit pas d’une refonte « Gran Turismo » ni d’une validation visuelle sur GPU.
 - La physique reste une estimation ludique, pas une révision complète validée contre un kart réel.
+- La trajectoire du tutoriel est optimisée et validée sur les 18 scénarios documentés, pas mathématiquement parfaite ni garantie dans toutes les conditions.
 - Un essai visuel, clavier et de performance dans ton navigateur sur Mac reste nécessaire.

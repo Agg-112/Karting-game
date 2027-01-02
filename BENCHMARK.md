@@ -2,7 +2,7 @@
 
 ## Périmètre
 
-Les mesures ont été exécutées avec Node.js 22.24.0 dans le sandbox Linux. Le jeu utilise Three.js/WebGL, mais **aucun GPU, navigateur graphique, FPS ou rasterisation WebGL réelle n’a été mesuré**. Les tests de rendu utilisent la scène Three.js réelle avec un renderer WebGL factice. Des aperçus logiciels avant et arrière du modèle ont aussi été inspectés pour détecter les assemblages évidents ; ils ne valident ni les matériaux WebGL ni les ombres GPU. Le patch Sonnet fourni a été appliqué sur `a2c7657`, puis corrigé. La version courante a été validée par **24 scripts, tous en exit=0**, sans reprendre les affirmations non exécutées du patch.
+Les mesures ont été exécutées avec Node.js 22.24.0 dans le sandbox Linux. Le jeu utilise Three.js/WebGL, mais **aucun GPU, navigateur graphique, FPS ou rasterisation WebGL réelle n’a été mesuré**. Les tests de rendu utilisent la scène Three.js réelle avec un renderer WebGL factice. Des aperçus logiciels avant et arrière du modèle ont aussi été inspectés pour détecter les assemblages évidents ; ils ne valident ni les matériaux WebGL ni les ombres GPU. Le patch Sonnet fourni a été appliqué sur `a2c7657`, puis corrigé. La version courante a été validée par **26 scripts, tous en exit=0**, sans reprendre les affirmations non exécutées du patch.
 
 ## Résultats physiques — médiane de trois exécutions
 
@@ -121,7 +121,7 @@ Limites : à réaction extrême de 2 Hz, tous les réglages testés peuvent enco
 
 ## Mode de conduite Facile — A/B mesuré
 
-Le menu propose **Facile** par défaut et **Normale**. La physique isolée reste en Normale par défaut. Facile applique `maxRPM=7000`, `gripSteer=14*gripScale`, `steerRate=1.5`, `steerReturn=8` et `yawDamping=60*stabilityScale`. Normale conserve `12500`, `18`, `3`, `5` et `10*stabilityScale`. Chaque changement de kart ou de mode restaure les valeurs de base avant application, ce qui évite les réglages résiduels. Aucun contrôle automatique de trajectoire ou de contre-braquage n’a été ajouté.
+Le menu propose **Facile** par défaut et **Normale**. La physique isolée reste en Normale par défaut. Facile applique `maxRPM=7000`, `gripSteer=14*gripScale`, `steerRate=1.5`, `steerReturn=8` et `yawDamping=60*stabilityScale`. Normale conserve `12500`, `18`, `3`, `5` et `10*stabilityScale`. Chaque changement de kart ou de mode restaure les valeurs de base avant application, ce qui évite les réglages résiduels. Cette assistance ne comprend aucun contrôle automatique de trajectoire ; le bot du mode Tutoriel est un module séparé, documenté ci-dessous.
 
 `driving-assist-test.js` exécute 18 scénarios de 120 s dans la vraie boucle, avec trois gains à 10, 5 et 2 Hz pour chaque mode :
 
@@ -136,6 +136,32 @@ Le menu propose **Facile** par défaut et **Normale**. La physique isolée reste
 | Progression finale minimale à 2 Hz | 668,34 m | **1 339,98 m** |
 
 À 5–10 Hz, les deux modes ont 0 tête-à-queue, 0 sortie et 0 contact. Le stress 2 Hz conserve donc un tête-à-queue en Facile : l’amélioration est nette mais n’est pas une garantie. Sur ligne droite, les vitesses Normale/Facile mesurées sont 117,104/68,519 km/h pour le Classique, 121,140/71,265 pour le Sprint et 112,386/65,768 pour l’Endurance. Le 0–60 km/h est inchangé.
+
+## Tutoriel — trajectoire optimisée et bot à profil de kart
+
+Le mode **Tutoriel** construit `js/tutorial.js` avec le circuit, le kart et l’assistance choisis. Le bot envoie uniquement `throttle`, `brake`, `lightBrake`, `reverse` et `steer` au même `Physics.step` à 120 Hz. Il ne modifie jamais directement l’état du kart. Q/W/A/Z et les flèches ne sont pas lus pour la conduite ; pause, reset, caméra et son restent disponibles. Les records joueur ne sont ni chargés ni écrits et la trajectoire verte est transmise à la minimap.
+
+La ligne est obtenue par 90 passes de lissage élastique avec une marge latérale maximale de **4,2 m**. Le profil de vitesse utilise la courbure, les distances entre points, `gripScale`, `brakeMax`, la masse, `powerScale`, `maxRPM`, `topSpeedScale`, le rapport final et le rayon de roue. En Normale, le facteur latéral est `9,81*1,35*grip*0,26` et le plafond de profil `0,75` ; en Facile, ils deviennent `0,18` et `0,90`. Le freinage anticipé utilise un facteur `0,90`, réduit à `0,88` en Facile, et l’accélération de profil `4*powerScale*210/masse`. Le suivi utilise une anticipation de `4+0,55*vitesse`, bornée à **5–14 m**, un gain de direction de 4,5 et une quantification à **20 Hz**.
+
+Les premiers prototypes analogiques nerveux et les marges de 4,65 m ont été rejetés après des sorties et contacts mesurés. Le réglage final à 20 Hz et 4,2 m passe les **18 combinaisons** avec **0 sortie partielle ou complète, 0 mur, 0 tête-à-queue** et des états finis. Le décalage latéral maximal mesuré de la ligne est **4,198530 m**. Le frein et l’accélérateur sont tous deux réellement sollicités dans chaque tour.
+
+| Circuit | Kart | Normale, temps / vitesse max | Facile, temps / vitesse max |
+|---|---|---:|---:|
+| Côte d’Azur | Classique | 59,050 s / 90,428 km/h | 70,358 s / 60,811 km/h |
+| Côte d’Azur | Sprint | 58,217 s / 94,015 km/h | 69,342 s / 63,253 km/h |
+| Côte d’Azur | Endurance | 58,867 s / 86,712 km/h | 70,242 s / 58,294 km/h |
+| Forêt | Classique | 65,233 s / 90,365 km/h | 77,800 s / 60,811 km/h |
+| Forêt | Sprint | 64,467 s / 93,943 km/h | 76,717 s / 63,253 km/h |
+| Forêt | Endurance | 64,758 s / 86,676 km/h | 77,433 s / 58,294 km/h |
+| Nürburgring | Classique | 252,200 s / 90,434 km/h | 337,883 s / 60,811 km/h |
+| Nürburgring | Sprint | 246,075 s / 94,041 km/h | 328,317 s / 63,253 km/h |
+| Nürburgring | Endurance | 256,583 s / 86,730 km/h | 346,167 s / 58,294 km/h |
+
+Ces temps partent de la position initiale à 8 m de la ligne. Le Sprint est le plus rapide dans les six groupes circuit/assistance et les masses transmises sont bien **210/190/225 kg**. La construction du bot mesure une médiane de **4,286 ms** et un maximum de **29,096 ms** sur les 18 exécutions Node ; ce n’est pas une mesure dans le navigateur.
+
+`tutorial-game-test.js` exécute ensuite la vraie boucle `game.js` sur la Côte d’Azur avec le Sprint en Normale : **6 987 pas**, chrono de **55,199644 s** après le franchissement initial, **0 appel à `Input.state`**, **0 écriture `localStorage`**, `best=null`, 720 points de ligne transmis, 0 sortie, 0 mur et 0 tête-à-queue. Le même test vérifie que le mode Course lit toujours le clavier et ne construit aucun bot.
+
+La ligne reste une **optimisation de démonstration validée sur ces scénarios**, pas une solution mathématiquement parfaite ni une garantie dans un navigateur réel ou dans toutes les conditions.
 
 ## Défauts trouvés puis corrigés localement
 
@@ -190,6 +216,8 @@ node test/render-geometry-test.js
 node test/geometry-cost-test.js
 node test/visual-detail-test.js
 node test/graphics-test.js
+node test/tutorial-test.js
+node test/tutorial-game-test.js
 node test/game-bot-test.js
 node test/sim-test.js
 node test/benchmark.js
@@ -197,4 +225,4 @@ node test/benchmark.js
 
 ## Limites et choix à valider
 
-La physique reste une estimation ludique à trois degrés de liberté, pas un jumeau numérique homologué. Le Nürburgring est conservé et deux tracés plats originaux sont ajoutés. **La météo changeante et le chargement par chunks dans le champ visuel restent absents.** Les graphismes procéduraux sont enrichis, mais une refonte de type Gran Turismo et sa validation GPU ne sont pas revendiquées. Un essai visuel, clavier et de performance dans ton navigateur sur Mac reste nécessaire.
+La physique reste une estimation ludique à trois degrés de liberté, pas un jumeau numérique homologué. Le Nürburgring est conservé et deux tracés plats originaux sont ajoutés. **La météo changeante et le chargement par chunks dans le champ visuel restent absents.** Les graphismes procéduraux sont enrichis, mais une refonte de type Gran Turismo et sa validation GPU ne sont pas revendiquées. La trajectoire du tutoriel est optimisée sur les 18 scénarios documentés, pas mathématiquement parfaite ou garantie dans toutes les conditions. Un essai visuel, clavier et de performance dans ton navigateur sur Mac reste nécessaire.

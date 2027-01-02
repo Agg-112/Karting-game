@@ -23,6 +23,7 @@ function createHarness() {
   const canvas = element('game'); canvas.focus = function () { this.focused = true; };
   const circuit = element('circuit'); circuit.tagName = 'SELECT'; circuit.value = 'nurburgring';
   const kart = element('kart'); kart.tagName = 'SELECT'; kart.value = 'classic';
+  const mode = element('mode'); mode.tagName = 'SELECT'; mode.value = 'course';
   const assist = element('assist'); assist.tagName = 'SELECT'; assist.value = 'facile';
   const startButton = element('start-button'); startButton.tagName = 'BUTTON';
   startButton.click = function () { if (this.listeners.click) this.listeners.click({ target: this }); };
@@ -60,6 +61,7 @@ function createHarness() {
     clickStart() { startButton.click(); },
     changeCircuit(id) { circuit.value = id; circuit.listeners.change(); },
     changeKart(id) { kart.value = id; kart.listeners.change(); },
+    changeMode(id) { mode.value = id; mode.listeners.change(); },
     changeAssist(id) { assist.value = id; assist.listeners.change(); },
     getStarted() { return renderedStarted; }, getThrottle() { return lastThrottle; },
     getCreateCalls() { return createCalls; }, getAudioCalls() { return audioCalls; },
@@ -89,6 +91,16 @@ function startDefault(h) { h.frameAt(0); h.clickStart(); h.frameAt(20); }
   check('DÉPART masque immédiatement le menu', !h.menuShown());
   h.frameAt(40); h.keyDown('q'); h.frameAt(60); h.keyUp('q');
   check('DÉPART puis Q lance la course', h.getStarted() === true && h.getThrottle() === 1 && h.getAudioCalls() === 1);
+}
+{
+  const h = createHarness(), reads = h.storageReads.length;
+  check('le menu démarre en Course libre', h.elements['start-button'].textContent === 'DÉPART');
+  h.changeMode('tutoriel');
+  check('le sélecteur affiche le départ du tutoriel', h.elements['start-button'].textContent === 'LANCER LE TUTORIEL');
+  check('le tutoriel explique l’absence de record', h.elements['mode-help'].textContent.includes('aucun record'));
+  check('le tutoriel ne charge pas les records', h.storageReads.length === reads, JSON.stringify(h.storageReads));
+  h.changeMode('course');
+  check('le retour Course rétablit DÉPART et les records', h.elements['start-button'].textContent === 'DÉPART' && h.storageReads.length > reads);
 }
 {
   const h = createHarness(); h.frameAt(0); h.keyDown('Enter'); h.frameAt(20);
